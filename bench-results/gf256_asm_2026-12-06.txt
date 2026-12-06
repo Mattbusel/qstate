@@ -1,0 +1,80 @@
+# Evidence for docs/ARCHITECTURE.md section 'What is actually vectorized'.
+# Command (2026-12-06, on the bench machine in SUMMARY.md):
+#   CARGO_BUILD_JOBS=4 cargo rustc --release --lib -- --emit asm -C codegen-units=1
+# (codegen-units=1 only so the whole crate lands in one .s file; default release profile otherwise: opt-level 3,
+#  no target-cpu, so baseline x86-64 = SSE2). Output: <target>/release/build/qstate/<hash>/out/qstate-<hash>.s
+# rustc 1.100.0 (0ef1bc386 2026-11-09), target x86_64-pc-windows-msvc. Counts below were produced with grep over each function's body
+# (from its label to the next .seh_endproc). Nothing edited by hand.
+
+== qstate::gf256::add_assign (115 asm lines)
+  xorps    6
+  movups   18
+  conditional branches (j<cc>, excluding jmp): 10
+  bit-test instructions (testb $imm, reg): 1  (testb $32, %dl: a bit of the public slice length, the odd-chunk remainder;
+   add_assign has no scalar operand)
+
+== qstate::gf256::horner_step (387 asm lines)
+  pxor     75
+  pcmpgtb  21
+  pand     21
+  paddb    21
+  movdqa   15
+  movdqu   6
+  conditional branches (j<cc>, excluding jmp): 24
+  bit-test instructions (testb $imm, reg): 14  (bits 0-6 of the scalar operand -- %r8b = x or c, %al = c -- once in the 32-byte chunk loop and once in
+   the remainder loop, which LLVM vectorized 8 bytes wide; bit 7 is a sign test)
+
+== qstate::gf256::mul_scalar_assign (357 asm lines)
+  pxor     72
+  pcmpgtb  21
+  pand     21
+  paddb    21
+  movdqa   15
+  movdqu   4
+  conditional branches (j<cc>, excluding jmp): 23
+  bit-test instructions (testb $imm, reg): 14  (bits 0-6 of the scalar operand -- %r8b = x or c, %al = c -- once in the 32-byte chunk loop and once in
+   the remainder loop, which LLVM vectorized 8 bytes wide; bit 7 is a sign test)
+
+== qstate::gf256::mul_scalar_add_assign (386 asm lines)
+  pxor     75
+  pcmpgtb  21
+  pand     21
+  paddb    21
+  movdqa   15
+  movdqu   6
+  conditional branches (j<cc>, excluding jmp): 24
+  bit-test instructions (testb $imm, reg): 14  (bits 0-6 of the scalar operand -- %r8b = x or c, %al = c -- once in the 32-byte chunk loop and once in
+   the remainder loop, which LLVM vectorized 8 bytes wide; bit 7 is a sign test)
+
+== Excerpt: qstate::gf256::mul_scalar_add_assign, 32-byte chunk loop. %al holds the scalar c (loaded from the 5th
+   argument, 'movzbl 272(%rsp), %eax'); each 'testb $2^i, %al; je' skips the XOR for a zero bit of c.
+  line+36:	movzbl	272(%rsp), %eax
+  	testb	$1, %al
+  	je	.LBB475_5
+  	movdqa	%xmm6, %xmm2
+  	movdqa	%xmm7, %xmm1
+  .LBB475_5:
+  	pxor	%xmm3, %xmm3
+  	pcmpgtb	%xmm6, %xmm3
+  	paddb	%xmm6, %xmm6
+  	pand	%xmm0, %xmm3
+  	pxor	%xmm6, %xmm3
+  	pxor	%xmm4, %xmm4
+  	pcmpgtb	%xmm7, %xmm4
+  	paddb	%xmm7, %xmm7
+  	pand	%xmm0, %xmm4
+  	pxor	%xmm7, %xmm4
+  	testb	$2, %al
+  	je	.LBB475_7
+  	pxor	%xmm3, %xmm2
+  	pxor	%xmm4, %xmm1
+  .LBB475_7:
+  	paddb	%xmm3, %xmm3
+  	pxor	%xmm5, %xmm5
+  	pcmpgtb	%xmm6, %xmm5
+  	pand	%xmm0, %xmm5
+
+Reading: the byte vectors (the secret operand: share data, polynomial coefficients) are processed with SSE2 masks
+(pcmpgtb/pand/paddb/pxor) and no data-dependent branch; LLVM turned the per-bit masks of the SCALAR operand into
+conditional branches. Every call site in the crate passes a public scalar (a share index x or a Lagrange coefficient
+computed from public indices), so no secret reaches a branch today; a caller passing a secret scalar would leak it.

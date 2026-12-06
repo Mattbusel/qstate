@@ -1,0 +1,118 @@
+   Compiling qstate v0.1.0 (C:\Users\Matthew\qstate)
+    Finished `bench` profile [optimized] target(s) in 1.77s
+     Running benches\sharing.rs (C:\Users\Matthew\.cargo\cargo-target\release\build\qstate/5ec245eba6f4d716\out\sharing-5ec245eba6f4d716.exe)
+Gnuplot not found, using plotters backend
+Benchmarking refresh_round_32B/global_pool/3
+Benchmarking refresh_round_32B/global_pool/3: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/3: Collecting 100 samples in estimated 2.0459 s (25k iterations)
+Benchmarking refresh_round_32B/global_pool/3: Analyzing
+refresh_round_32B/global_pool/3
+                        time:   [80.813 µs 81.079 µs 81.349 µs]
+                        change: [−4.0380% −0.6672% +3.0453%] (p = 0.71 > 0.05)
+                        No change in performance detected.
+Found 5 outliers among 100 measurements (5.00%)
+  1 (1.00%) low mild
+  2 (2.00%) high mild
+  2 (2.00%) high severe
+Benchmarking refresh_round_32B/1_thread/3
+Benchmarking refresh_round_32B/1_thread/3: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/3: Collecting 100 samples in estimated 2.0288 s (242k iterations)
+Benchmarking refresh_round_32B/1_thread/3: Analyzing
+refresh_round_32B/1_thread/3
+                        time:   [7.7402 µs 7.9480 µs 8.1999 µs]
+                        change: [+66.149% +85.235% +107.01%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 4 outliers among 100 measurements (4.00%)
+  2 (2.00%) high mild
+  2 (2.00%) high severe
+Benchmarking refresh_round_32B/global_pool/5
+Benchmarking refresh_round_32B/global_pool/5: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/5: Collecting 100 samples in estimated 2.5256 s (20k iterations)
+Benchmarking refresh_round_32B/global_pool/5: Analyzing
+refresh_round_32B/global_pool/5
+                        time:   [91.856 µs 98.498 µs 105.56 µs]
+                        change: [−3.4524% +0.7161% +4.7738%] (p = 0.73 > 0.05)
+                        No change in performance detected.
+Found 20 outliers among 100 measurements (20.00%)
+  20 (20.00%) low mild
+Benchmarking refresh_round_32B/1_thread/5
+Benchmarking refresh_round_32B/1_thread/5: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/5: Collecting 100 samples in estimated 2.0238 s (187k iterations)
+Benchmarking refresh_round_32B/1_thread/5: Analyzing
+refresh_round_32B/1_thread/5
+                        time:   [10.461 µs 10.633 µs 10.850 µs]
+                        change: [+11.775% +14.592% +17.496%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 5 outliers among 100 measurements (5.00%)
+  3 (3.00%) high mild
+  2 (2.00%) high severe
+Benchmarking refresh_round_32B/global_pool/7
+Benchmarking refresh_round_32B/global_pool/7: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/7: Collecting 100 samples in estimated 2.3342 s (25k iterations)
+Benchmarking refresh_round_32B/global_pool/7: Analyzing
+refresh_round_32B/global_pool/7
+                        time:   [93.196 µs 94.160 µs 95.227 µs]
+                        change: [+6.0806% +7.6795% +9.4155%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 3 outliers among 100 measurements (3.00%)
+  1 (1.00%) high mild
+  2 (2.00%) high severe
+Benchmarking refresh_round_32B/1_thread/7
+Benchmarking refresh_round_32B/1_thread/7: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/7: Collecting 100 samples in estimated 2.0577 s (131k iterations)
+Benchmarking refresh_round_32B/1_thread/7: Analyzing
+refresh_round_32B/1_thread/7
+                        time:   [14.192 µs 14.571 µs 15.076 µs]
+                        change: [+18.063% +22.346% +26.751%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 9 outliers among 100 measurements (9.00%)
+  4 (4.00%) high mild
+  5 (5.00%) high severe
+Benchmarking refresh_round_32B/global_pool/10
+Benchmarking refresh_round_32B/global_pool/10: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/10: Collecting 100 samples in estimated 2.0118 s (20k iterations)
+Benchmarking refresh_round_32B/global_pool/10: Analyzing
+refresh_round_32B/global_pool/10
+                        time:   [101.12 µs 102.90 µs 104.76 µs]
+                        change: [+4.4924% +7.2022% +9.9690%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high severe
+Benchmarking refresh_round_32B/1_thread/10
+Benchmarking refresh_round_32B/1_thread/10: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/10: Collecting 100 samples in estimated 2.0546 s (86k iterations)
+Benchmarking refresh_round_32B/1_thread/10: Analyzing
+refresh_round_32B/1_thread/10
+                        time:   [23.071 µs 23.628 µs 24.314 µs]
+                        change: [+17.080% +22.166% +27.784%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 13 outliers among 100 measurements (13.00%)
+  8 (8.00%) high mild
+  5 (5.00%) high severe
+Benchmarking refresh_round_32B/global_pool/16
+Benchmarking refresh_round_32B/global_pool/16: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/16: Collecting 100 samples in estimated 2.0502 s (20k iterations)
+Benchmarking refresh_round_32B/global_pool/16: Analyzing
+refresh_round_32B/global_pool/16
+                        time:   [98.361 µs 99.908 µs 101.99 µs]
+                        change: [+2.4603% +3.8425% +5.2885%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 9 outliers among 100 measurements (9.00%)
+  3 (3.00%) low mild
+  3 (3.00%) high mild
+  3 (3.00%) high severe
+Benchmarking refresh_round_32B/1_thread/16
+Benchmarking refresh_round_32B/1_thread/16: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/16: Collecting 100 samples in estimated 2.0527 s (45k iterations)
+Benchmarking refresh_round_32B/1_thread/16: Analyzing
+refresh_round_32B/1_thread/16
+                        time:   [49.729 µs 52.202 µs 55.005 µs]
+                        change: [+10.256% +16.321% +22.964%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 13 outliers among 100 measurements (13.00%)
+  13 (13.00%) high mild
+
+
+real	0m30.681s
+user	0m0.000s
+sys	0m0.015s

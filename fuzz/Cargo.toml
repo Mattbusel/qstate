@@ -1,0 +1,64 @@
+# cargo-fuzz harness for qstate's decoders (libFuzzer via libfuzzer-sys).
+#
+#   cargo install cargo-fuzz          # once; needs a nightly toolchain
+#   cargo +nightly fuzz run transaction_decode -- -max_total_time=60
+#
+# Without cargo-fuzz (how the recorded runs in bench-results/fuzz_2026-12-05.txt were made, Windows/MSVC):
+#   RUSTFLAGS="--cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4
+#     -Cllvm-args=-sanitizer-coverage-inline-8bit-counters -Cllvm-args=-sanitizer-coverage-pc-table
+#     -Cllvm-args=-sanitizer-coverage-trace-compares -Cdebug-assertions -Coverflow-checks
+#     -Zsanitizer=address -Clink-arg=/include:main" #   cargo +nightly build --release --manifest-path fuzz/Cargo.toml --target x86_64-pc-windows-msvc --bins
+#   then run <target-dir>/x86_64-pc-windows-msvc/release/<target>.exe fuzz/corpus/<target> -max_total_time=60
+#   with the VS Build Tools directory holding clang_rt.asan_dynamic-x86_64.dll on PATH.
+#
+# Targets: hybrid_signature_decode, public_key_decode, transaction_decode, share_decode.
+# The same decoders are also exercised by the proptest suite in tests/properties.rs
+# (arbitrary and mutated bytes), which runs on stable with `cargo test --release`.
+
+[package]
+name = "qstate-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+qstate = { path = ".." }
+
+# Standalone workspace: never part of the main crate's build.
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "hybrid_signature_decode"
+path = "fuzz_targets/hybrid_signature_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "public_key_decode"
+path = "fuzz_targets/public_key_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "transaction_decode"
+path = "fuzz_targets/transaction_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "share_decode"
+path = "fuzz_targets/share_decode.rs"
+test = false
+doc = false
+bench = false

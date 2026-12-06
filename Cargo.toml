@@ -1,0 +1,45 @@
+[package]
+name = "qstate"
+version = "0.1.0"
+edition = "2024"
+description = "Experimental post-quantum hybrid signatures (ML-DSA-87 + SLH-DSA) with evolving keys and proactive secret sharing"
+license = "MIT"
+repository = "https://github.com/Mattbusel/qstate"
+publish = false
+
+[dependencies]
+ml-dsa = { version = "0.1.2", features = ["zeroize", "rand_core"] }
+# `chacha` re-exports chacha20's portable ChaCha20Rng (chacha20 is already in the tree via `std_rng`);
+# the adversary simulator uses it for reproducible research runs.
+rand = { version = "0.10.4", features = ["chacha"] }
+rand_core = "0.10.1"
+rayon = "1.12.0"
+sha3 = "0.12.0"
+# sha3 0.12 dropped SHAKE128/256; RustCrypto moved them to the `shake` crate (already a dependency of
+# ml-dsa and slh-dsa, so this adds no new code to the tree).
+shake = { version = "0.1.0", features = ["zeroize"] }
+slh-dsa = { version = "0.2.0", features = ["zeroize"] }
+subtle = "2.6.1"
+thiserror = "2.0.21"
+zeroize = { version = "1.9.2", features = ["derive"] }
+
+[dev-dependencies]
+criterion = "0.8.2"
+proptest = "1.12.0"
+
+# Criterion benches (`cargo bench`); see bench-results/SUMMARY.md for recorded runs.
+[[bench]]
+name = "primitives"
+harness = false
+
+[[bench]]
+name = "evolving"
+harness = false
+
+[[bench]]
+name = "sharing"
+harness = false
+
+[[bench]]
+name = "scaling"
+harness = false

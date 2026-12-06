@@ -1,0 +1,68 @@
+    Finished `bench` profile [optimized] target(s) in 0.14s
+     Running benches\scaling.rs (C:\Users\Matthew\.cargo\cargo-target\release\build\qstate/e5a566ee110def26\out\scaling-e5a566ee110def26.exe)
+Gnuplot not found, using plotters backend
+Benchmarking batch_verify_96_hybrid_256f/sequential_no_rayon
+Benchmarking batch_verify_96_hybrid_256f/sequential_no_rayon: Warming up for 1.0000 s
+Benchmarking batch_verify_96_hybrid_256f/sequential_no_rayon: Collecting 10 samples in estimated 7.0183 s (30 iterations)
+Benchmarking batch_verify_96_hybrid_256f/sequential_no_rayon: Analyzing
+batch_verify_96_hybrid_256f/sequential_no_rayon
+                        time:   [245.72 ms 250.72 ms 255.84 ms]
+                        thrpt:  [375.23  elem/s 382.90  elem/s 390.69  elem/s]
+Benchmarking batch_verify_96_hybrid_256f/threads/1
+Benchmarking batch_verify_96_hybrid_256f/threads/1: Warming up for 1.0000 s
+Benchmarking batch_verify_96_hybrid_256f/threads/1: Collecting 10 samples in estimated 5.5059 s (20 iterations)
+Benchmarking batch_verify_96_hybrid_256f/threads/1: Analyzing
+batch_verify_96_hybrid_256f/threads/1
+                        time:   [246.28 ms 250.06 ms 254.06 ms]
+                        thrpt:  [377.86  elem/s 383.90  elem/s 389.80  elem/s]
+Benchmarking batch_verify_96_hybrid_256f/threads/2
+Benchmarking batch_verify_96_hybrid_256f/threads/2: Warming up for 1.0000 s
+Benchmarking batch_verify_96_hybrid_256f/threads/2: Collecting 10 samples in estimated 5.0978 s (40 iterations)
+Benchmarking batch_verify_96_hybrid_256f/threads/2: Analyzing
+batch_verify_96_hybrid_256f/threads/2
+                        time:   [124.16 ms 127.09 ms 130.21 ms]
+                        thrpt:  [737.27  elem/s 755.35  elem/s 773.20  elem/s]
+Benchmarking batch_verify_96_hybrid_256f/threads/4
+Benchmarking batch_verify_96_hybrid_256f/threads/4: Warming up for 1.0000 s
+Benchmarking batch_verify_96_hybrid_256f/threads/4: Collecting 10 samples in estimated 5.4188 s (80 iterations)
+Benchmarking batch_verify_96_hybrid_256f/threads/4: Analyzing
+batch_verify_96_hybrid_256f/threads/4
+                        time:   [66.441 ms 69.643 ms 74.077 ms]
+                        thrpt:  [1.2960 Kelem/s 1.3785 Kelem/s 1.4449 Kelem/s]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+Benchmarking batch_verify_96_hybrid_256f/threads/8
+Benchmarking batch_verify_96_hybrid_256f/threads/8: Warming up for 1.0000 s
+Benchmarking batch_verify_96_hybrid_256f/threads/8: Collecting 10 samples in estimated 5.0965 s (110 iterations)
+Benchmarking batch_verify_96_hybrid_256f/threads/8: Analyzing
+batch_verify_96_hybrid_256f/threads/8
+                        time:   [40.588 ms 41.624 ms 42.918 ms]
+                        thrpt:  [2.2368 Kelem/s 2.3064 Kelem/s 2.3653 Kelem/s]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high severe
+Benchmarking batch_verify_96_hybrid_256f/threads/12
+Benchmarking batch_verify_96_hybrid_256f/threads/12: Warming up for 1.0000 s
+Benchmarking batch_verify_96_hybrid_256f/threads/12: Collecting 10 samples in estimated 5.1744 s (160 iterations)
+Benchmarking batch_verify_96_hybrid_256f/threads/12: Analyzing
+batch_verify_96_hybrid_256f/threads/12
+                        time:   [29.745 ms 30.197 ms 30.657 ms]
+                        thrpt:  [3.1314 Kelem/s 3.1792 Kelem/s 3.2275 Kelem/s]
+Benchmarking batch_verify_96_hybrid_256f/threads/16
+Benchmarking batch_verify_96_hybrid_256f/threads/16: Warming up for 1.0000 s
+Benchmarking batch_verify_96_hybrid_256f/threads/16: Collecting 10 samples in estimated 5.1022 s (200 iterations)
+Benchmarking batch_verify_96_hybrid_256f/threads/16: Analyzing
+batch_verify_96_hybrid_256f/threads/16
+                        time:   [24.921 ms 25.233 ms 25.543 ms]
+                        thrpt:  [3.7584 Kelem/s 3.8046 Kelem/s 3.8521 Kelem/s]
+Benchmarking batch_verify_96_hybrid_256f/threads/24
+Benchmarking batch_verify_96_hybrid_256f/threads/24: Warming up for 1.0000 s
+Benchmarking batch_verify_96_hybrid_256f/threads/24: Collecting 10 samples in estimated 5.0607 s (240 iterations)
+Benchmarking batch_verify_96_hybrid_256f/threads/24: Analyzing
+batch_verify_96_hybrid_256f/threads/24
+                        time:   [20.269 ms 20.677 ms 21.077 ms]
+                        thrpt:  [4.5548 Kelem/s 4.6428 Kelem/s 4.7363 Kelem/s]
+
+
+real	0m56.608s
+user	0m0.000s
+sys	0m0.000s

@@ -1,0 +1,275 @@
+    Finished `bench` profile [optimized] target(s) in 0.12s
+     Running benches\sharing.rs (C:\Users\Matthew\.cargo\cargo-target\release\build\qstate/5ec245eba6f4d716\out\sharing-5ec245eba6f4d716.exe)
+Gnuplot not found, using plotters backend
+Benchmarking shamir_32B/split/2-of-3
+Benchmarking shamir_32B/split/2-of-3: Warming up for 500.00 ms
+Benchmarking shamir_32B/split/2-of-3: Collecting 100 samples in estimated 2.0002 s (11M iterations)
+Benchmarking shamir_32B/split/2-of-3: Analyzing
+shamir_32B/split/2-of-3 time:   [169.40 ns 170.68 ns 172.31 ns]
+Found 10 outliers among 100 measurements (10.00%)
+  5 (5.00%) high mild
+  5 (5.00%) high severe
+Benchmarking shamir_32B/reconstruct/2-of-3
+Benchmarking shamir_32B/reconstruct/2-of-3: Warming up for 500.00 ms
+Benchmarking shamir_32B/reconstruct/2-of-3: Collecting 100 samples in estimated 2.0004 s (7.5M iterations)
+Benchmarking shamir_32B/reconstruct/2-of-3: Analyzing
+shamir_32B/reconstruct/2-of-3
+                        time:   [246.55 ns 258.98 ns 273.34 ns]
+Benchmarking shamir_32B/split/3-of-5
+Benchmarking shamir_32B/split/3-of-5: Warming up for 500.00 ms
+Benchmarking shamir_32B/split/3-of-5: Collecting 100 samples in estimated 2.0017 s (5.8M iterations)
+Benchmarking shamir_32B/split/3-of-5: Analyzing
+shamir_32B/split/3-of-5 time:   [344.39 ns 369.68 ns 396.13 ns]
+Benchmarking shamir_32B/reconstruct/3-of-5
+Benchmarking shamir_32B/reconstruct/3-of-5: Warming up for 500.00 ms
+Benchmarking shamir_32B/reconstruct/3-of-5: Collecting 100 samples in estimated 2.0010 s (5.8M iterations)
+Benchmarking shamir_32B/reconstruct/3-of-5: Analyzing
+shamir_32B/reconstruct/3-of-5
+                        time:   [336.09 ns 350.35 ns 364.79 ns]
+Benchmarking shamir_32B/split/4-of-7
+Benchmarking shamir_32B/split/4-of-7: Warming up for 500.00 ms
+Benchmarking shamir_32B/split/4-of-7: Collecting 100 samples in estimated 2.0007 s (2.8M iterations)
+Benchmarking shamir_32B/split/4-of-7: Analyzing
+shamir_32B/split/4-of-7 time:   [617.11 ns 653.55 ns 688.46 ns]
+Benchmarking shamir_32B/reconstruct/4-of-7
+Benchmarking shamir_32B/reconstruct/4-of-7: Warming up for 500.00 ms
+Benchmarking shamir_32B/reconstruct/4-of-7: Collecting 100 samples in estimated 2.0024 s (3.8M iterations)
+Benchmarking shamir_32B/reconstruct/4-of-7: Analyzing
+shamir_32B/reconstruct/4-of-7
+                        time:   [482.87 ns 505.05 ns 527.25 ns]
+Found 14 outliers among 100 measurements (14.00%)
+  5 (5.00%) low severe
+  9 (9.00%) low mild
+Benchmarking shamir_32B/split/6-of-10
+Benchmarking shamir_32B/split/6-of-10: Warming up for 500.00 ms
+Benchmarking shamir_32B/split/6-of-10: Collecting 100 samples in estimated 2.0032 s (1.9M iterations)
+Benchmarking shamir_32B/split/6-of-10: Analyzing
+shamir_32B/split/6-of-10
+                        time:   [703.66 ns 737.57 ns 778.88 ns]
+Found 16 outliers among 100 measurements (16.00%)
+  6 (6.00%) high mild
+  10 (10.00%) high severe
+Benchmarking shamir_32B/reconstruct/6-of-10
+Benchmarking shamir_32B/reconstruct/6-of-10: Warming up for 500.00 ms
+Benchmarking shamir_32B/reconstruct/6-of-10: Collecting 100 samples in estimated 2.0029 s (3.1M iterations)
+Benchmarking shamir_32B/reconstruct/6-of-10: Analyzing
+shamir_32B/reconstruct/6-of-10
+                        time:   [615.16 ns 638.62 ns 662.04 ns]
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high mild
+Benchmarking shamir_32B/split/9-of-16
+Benchmarking shamir_32B/split/9-of-16: Warming up for 500.00 ms
+Benchmarking shamir_32B/split/9-of-16: Collecting 100 samples in estimated 2.0034 s (1.3M iterations)
+Benchmarking shamir_32B/split/9-of-16: Analyzing
+shamir_32B/split/9-of-16
+                        time:   [1.4362 µs 1.5111 µs 1.5974 µs]
+Found 11 outliers among 100 measurements (11.00%)
+  11 (11.00%) high mild
+Benchmarking shamir_32B/reconstruct/9-of-16
+Benchmarking shamir_32B/reconstruct/9-of-16: Warming up for 500.00 ms
+Benchmarking shamir_32B/reconstruct/9-of-16: Collecting 100 samples in estimated 2.0008 s (2.0M iterations)
+Benchmarking shamir_32B/reconstruct/9-of-16: Analyzing
+shamir_32B/reconstruct/9-of-16
+                        time:   [968.52 ns 993.70 ns 1.0218 µs]
+Found 6 outliers among 100 measurements (6.00%)
+  6 (6.00%) high mild
+
+Benchmarking shamir_4KiB_3of5/split
+Benchmarking shamir_4KiB_3of5/split: Warming up for 500.00 ms
+Benchmarking shamir_4KiB_3of5/split: Collecting 100 samples in estimated 2.0343 s (152k iterations)
+Benchmarking shamir_4KiB_3of5/split: Analyzing
+shamir_4KiB_3of5/split  time:   [11.943 µs 12.444 µs 13.031 µs]
+                        thrpt:  [299.77 MiB/s 313.92 MiB/s 327.07 MiB/s]
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high mild
+Benchmarking shamir_4KiB_3of5/reconstruct
+Benchmarking shamir_4KiB_3of5/reconstruct: Warming up for 500.00 ms
+Benchmarking shamir_4KiB_3of5/reconstruct: Collecting 100 samples in estimated 2.0100 s (879k iterations)
+Benchmarking shamir_4KiB_3of5/reconstruct: Analyzing
+shamir_4KiB_3of5/reconstruct
+                        time:   [2.1361 µs 2.2090 µs 2.3017 µs]
+                        thrpt:  [1.6573 GiB/s 1.7269 GiB/s 1.7858 GiB/s]
+
+Benchmarking refresh_round_32B/global_pool/3
+Benchmarking refresh_round_32B/global_pool/3: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/3: Collecting 100 samples in estimated 2.3791 s (25k iterations)
+Benchmarking refresh_round_32B/global_pool/3: Analyzing
+refresh_round_32B/global_pool/3
+                        time:   [76.945 µs 81.036 µs 84.617 µs]
+Benchmarking refresh_round_32B/1_thread/3
+Benchmarking refresh_round_32B/1_thread/3: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/3: Collecting 100 samples in estimated 2.0065 s (520k iterations)
+Benchmarking refresh_round_32B/1_thread/3: Analyzing
+refresh_round_32B/1_thread/3
+                        time:   [3.0782 µs 3.3345 µs 3.6782 µs]
+Found 12 outliers among 100 measurements (12.00%)
+  6 (6.00%) high mild
+  6 (6.00%) high severe
+Benchmarking refresh_round_32B/global_pool/5
+Benchmarking refresh_round_32B/global_pool/5: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/5: Collecting 100 samples in estimated 2.1981 s (20k iterations)
+Benchmarking refresh_round_32B/global_pool/5: Analyzing
+refresh_round_32B/global_pool/5
+                        time:   [109.99 µs 110.84 µs 111.70 µs]
+Found 4 outliers among 100 measurements (4.00%)
+  1 (1.00%) low severe
+  2 (2.00%) low mild
+  1 (1.00%) high severe
+Benchmarking refresh_round_32B/1_thread/5
+Benchmarking refresh_round_32B/1_thread/5: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/5: Collecting 100 samples in estimated 2.0361 s (222k iterations)
+Benchmarking refresh_round_32B/1_thread/5: Analyzing
+refresh_round_32B/1_thread/5
+                        time:   [8.9856 µs 9.1180 µs 9.2640 µs]
+Found 7 outliers among 100 measurements (7.00%)
+  3 (3.00%) high mild
+  4 (4.00%) high severe
+Benchmarking refresh_round_32B/global_pool/7
+Benchmarking refresh_round_32B/global_pool/7: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/7: Collecting 100 samples in estimated 2.2357 s (25k iterations)
+Benchmarking refresh_round_32B/global_pool/7: Analyzing
+refresh_round_32B/global_pool/7
+                        time:   [86.014 µs 86.643 µs 87.338 µs]
+Found 4 outliers among 100 measurements (4.00%)
+  2 (2.00%) low mild
+  1 (1.00%) high mild
+  1 (1.00%) high severe
+Benchmarking refresh_round_32B/1_thread/7
+Benchmarking refresh_round_32B/1_thread/7: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/7: Collecting 100 samples in estimated 2.0032 s (157k iterations)
+Benchmarking refresh_round_32B/1_thread/7: Analyzing
+refresh_round_32B/1_thread/7
+                        time:   [12.059 µs 12.295 µs 12.571 µs]
+Found 8 outliers among 100 measurements (8.00%)
+  5 (5.00%) high mild
+  3 (3.00%) high severe
+Benchmarking refresh_round_32B/global_pool/10
+Benchmarking refresh_round_32B/global_pool/10: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/10: Collecting 100 samples in estimated 2.3282 s (25k iterations)
+Benchmarking refresh_round_32B/global_pool/10: Analyzing
+refresh_round_32B/global_pool/10
+                        time:   [90.196 µs 91.330 µs 92.930 µs]
+Found 7 outliers among 100 measurements (7.00%)
+  3 (3.00%) high mild
+  4 (4.00%) high severe
+Benchmarking refresh_round_32B/1_thread/10
+Benchmarking refresh_round_32B/1_thread/10: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/10: Collecting 100 samples in estimated 2.0478 s (106k iterations)
+Benchmarking refresh_round_32B/1_thread/10: Analyzing
+refresh_round_32B/1_thread/10
+                        time:   [19.317 µs 19.893 µs 20.594 µs]
+Found 8 outliers among 100 measurements (8.00%)
+  2 (2.00%) high mild
+  6 (6.00%) high severe
+Benchmarking refresh_round_32B/global_pool/16
+Benchmarking refresh_round_32B/global_pool/16: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/global_pool/16: Collecting 100 samples in estimated 2.4312 s (25k iterations)
+Benchmarking refresh_round_32B/global_pool/16: Analyzing
+refresh_round_32B/global_pool/16
+                        time:   [95.099 µs 95.841 µs 96.654 µs]
+Found 4 outliers among 100 measurements (4.00%)
+  1 (1.00%) low mild
+  3 (3.00%) high mild
+Benchmarking refresh_round_32B/1_thread/16
+Benchmarking refresh_round_32B/1_thread/16: Warming up for 500.00 ms
+Benchmarking refresh_round_32B/1_thread/16: Collecting 100 samples in estimated 2.1337 s (50k iterations)
+Benchmarking refresh_round_32B/1_thread/16: Analyzing
+refresh_round_32B/1_thread/16
+                        time:   [42.526 µs 44.087 µs 45.917 µs]
+Found 9 outliers among 100 measurements (9.00%)
+  9 (9.00%) high mild
+
+Benchmarking refresh_node_local/deal/3
+Benchmarking refresh_node_local/deal/3: Warming up for 500.00 ms
+Benchmarking refresh_node_local/deal/3: Collecting 100 samples in estimated 2.0006 s (8.2M iterations)
+Benchmarking refresh_node_local/deal/3: Analyzing
+refresh_node_local/deal/3
+                        time:   [212.29 ns 219.84 ns 229.36 ns]
+Found 10 outliers among 100 measurements (10.00%)
+  3 (3.00%) high mild
+  7 (7.00%) high severe
+Benchmarking refresh_node_local/apply/3
+Benchmarking refresh_node_local/apply/3: Warming up for 500.00 ms
+Benchmarking refresh_node_local/apply/3: Collecting 100 samples in estimated 2.0003 s (25M iterations)
+Benchmarking refresh_node_local/apply/3: Analyzing
+refresh_node_local/apply/3
+                        time:   [9.4383 ns 10.197 ns 11.051 ns]
+Found 13 outliers among 100 measurements (13.00%)
+  6 (6.00%) high mild
+  7 (7.00%) high severe
+Benchmarking refresh_node_local/deal/5
+Benchmarking refresh_node_local/deal/5: Warming up for 500.00 ms
+Benchmarking refresh_node_local/deal/5: Collecting 100 samples in estimated 2.0021 s (3.3M iterations)
+Benchmarking refresh_node_local/deal/5: Analyzing
+refresh_node_local/deal/5
+                        time:   [535.57 ns 551.68 ns 570.61 ns]
+Found 17 outliers among 100 measurements (17.00%)
+  5 (5.00%) high mild
+  12 (12.00%) high severe
+Benchmarking refresh_node_local/apply/5
+Benchmarking refresh_node_local/apply/5: Warming up for 500.00 ms
+Benchmarking refresh_node_local/apply/5: Collecting 100 samples in estimated 2.0000 s (26M iterations)
+Benchmarking refresh_node_local/apply/5: Analyzing
+refresh_node_local/apply/5
+                        time:   [12.944 ns 13.520 ns 14.168 ns]
+Found 15 outliers among 100 measurements (15.00%)
+  6 (6.00%) high mild
+  9 (9.00%) high severe
+Benchmarking refresh_node_local/deal/7
+Benchmarking refresh_node_local/deal/7: Warming up for 500.00 ms
+Benchmarking refresh_node_local/deal/7: Collecting 100 samples in estimated 2.0013 s (3.6M iterations)
+Benchmarking refresh_node_local/deal/7: Analyzing
+refresh_node_local/deal/7
+                        time:   [508.12 ns 519.83 ns 532.32 ns]
+Found 10 outliers among 100 measurements (10.00%)
+  4 (4.00%) high mild
+  6 (6.00%) high severe
+Benchmarking refresh_node_local/apply/7
+Benchmarking refresh_node_local/apply/7: Warming up for 500.00 ms
+Benchmarking refresh_node_local/apply/7: Collecting 100 samples in estimated 2.0001 s (27M iterations)
+Benchmarking refresh_node_local/apply/7: Analyzing
+refresh_node_local/apply/7
+                        time:   [16.948 ns 17.920 ns 19.043 ns]
+Found 15 outliers among 100 measurements (15.00%)
+  15 (15.00%) high mild
+Benchmarking refresh_node_local/deal/10
+Benchmarking refresh_node_local/deal/10: Warming up for 500.00 ms
+Benchmarking refresh_node_local/deal/10: Collecting 100 samples in estimated 2.0014 s (1.8M iterations)
+Benchmarking refresh_node_local/deal/10: Analyzing
+refresh_node_local/deal/10
+                        time:   [800.61 ns 815.14 ns 832.16 ns]
+Found 15 outliers among 100 measurements (15.00%)
+  3 (3.00%) high mild
+  12 (12.00%) high severe
+Benchmarking refresh_node_local/apply/10
+Benchmarking refresh_node_local/apply/10: Warming up for 500.00 ms
+Benchmarking refresh_node_local/apply/10: Collecting 100 samples in estimated 2.0004 s (28M iterations)
+Benchmarking refresh_node_local/apply/10: Analyzing
+refresh_node_local/apply/10
+                        time:   [23.577 ns 24.752 ns 26.159 ns]
+Found 11 outliers among 100 measurements (11.00%)
+  3 (3.00%) high mild
+  8 (8.00%) high severe
+Benchmarking refresh_node_local/deal/16
+Benchmarking refresh_node_local/deal/16: Warming up for 500.00 ms
+Benchmarking refresh_node_local/deal/16: Collecting 100 samples in estimated 2.0020 s (1.2M iterations)
+Benchmarking refresh_node_local/deal/16: Analyzing
+refresh_node_local/deal/16
+                        time:   [1.5162 µs 1.5591 µs 1.6087 µs]
+Found 17 outliers among 100 measurements (17.00%)
+  10 (10.00%) high mild
+  7 (7.00%) high severe
+Benchmarking refresh_node_local/apply/16
+Benchmarking refresh_node_local/apply/16: Warming up for 500.00 ms
+Benchmarking refresh_node_local/apply/16: Collecting 100 samples in estimated 2.0001 s (22M iterations)
+Benchmarking refresh_node_local/apply/16: Analyzing
+refresh_node_local/apply/16
+                        time:   [41.298 ns 43.434 ns 45.768 ns]
+Found 9 outliers among 100 measurements (9.00%)
+  4 (4.00%) high mild
+  5 (5.00%) high severe
+
+
+real	1m25.489s
+user	0m0.000s
+sys	0m0.015s

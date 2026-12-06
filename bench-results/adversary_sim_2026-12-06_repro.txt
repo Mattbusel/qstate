@@ -1,0 +1,107 @@
+# Output of: CARGO_BUILD_JOBS=4 cargo run --release --example adversary_sim   (defaults: 16 runs/cell, 40 epochs)
+# Run finished 2026-12-06T00:05:48-05:00 on the bench machine in SUMMARY.md (shared desktop, in use), by the documentation agent as a reproduction check.
+# Every table row and the section E lines are identical to adversary_sim_2026-12-05.txt (53 of 53 data lines, compared with diff after
+# stripping the wall-time fields); only wall times differ. Cargo's own lines and the shell's 'time' output are kept below.
+# rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+    Finished `release` profile [optimized] target(s) in 5.53s
+     Running `C:\Users\Matthew\.cargo\cargo-target\release\examples\adversary_sim.exe`
+qstate mobile-adversary simulator (research harness; see src/sim.rs for the model)
+Columns: rec = runs where the custody secret was reconstructed / runs; rec@ = mean epoch of
+recovery; sign = runs with >= 1 epoch holding t current node keys; win = mean such epochs per
+run (usable compromise window); run = longest consecutive window in any run; mixes/hits =
+distinct cross-epoch share mixes tried by the adversary and how many gave the real secret;
+exh = runs that tried every mix (the rest tried a random sample of distinct mixes, as many as
+the cap allows; a trailing ! would mean a sample stopped at its attempt cap short of that).
+
+== A. 3-of-5, refresh + fresh-entropy ratchet vs static ==
+ratchet=fresh-entropy epochs=40 runs/cell=16 base seed=Some(2026) erasure-failure depth=0
+  n   t   k   p strategy     |     rec   rec@  sign    win  run |     rec   rec@  sign    win  run |      mixes hits     exh
+                             | EVOLVING (refresh + ratchet)     | STATIC BASELINE                  | cross-epoch
+  5   3   1   1 random       |    0/16      -     0    0.0    0 |   16/16    3.1    16   36.9   38 |      77126    0   16/16
+  5   3   1   1 sliding/1    |    0/16      -     0    0.0    0 |   16/16    2.0    16   38.0   38 |      81920    0   16/16
+  5   3   1   1 greedy       |    0/16      -     0    0.0    0 |   16/16    2.0    16   38.0   38 |      81920    0   16/16
+  5   3   1   2 random       |    0/16      -     0    0.0    0 |   16/16    3.1    16   36.9   38 |      57352    0   16/16
+  5   3   1   2 sliding/1    |    0/16      -     0    0.0    0 |   16/16    2.0    16   38.0   38 |      81920    0   16/16
+  5   3   1   2 greedy       |    0/16      -     0    0.0    0 |   16/16    2.0    16   38.0   38 |      81920    0   16/16
+  5   3   1   4 random       |   16/16    4.2    16   12.2    2 |   16/16    3.1    16   36.9   38 |      32043    0   16/16
+  5   3   1   4 sliding/1    |   16/16    2.0    16   20.0    2 |   16/16    2.0    16   38.0   38 |      81280    0   16/16
+  5   3   1   4 greedy       |   16/16    2.0    16   20.0    2 |   16/16    2.0    16   38.0   38 |      81280    0   16/16
+  5   3   2   1 random       |    0/16      -     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  5   3   2   1 sliding/1    |    0/16      -     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  5   3   2   1 greedy       |    0/16      -     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  5   3   2   2 random       |   16/16    1.0    16   17.8    1 |   16/16    1.0    16   39.0   39 |     308558    0    9/16
+  5   3   2   2 sliding/1    |   16/16    1.0    16   20.0    1 |   16/16    1.0    16   39.0   39 |     276160    0   16/16
+  5   3   2   2 greedy       |   16/16    1.0    16   20.0    1 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  5   3   2   4 random       |   16/16    1.0    16   28.9    3 |   16/16    1.0    16   39.0   39 |     103300    0   16/16
+  5   3   2   4 sliding/1    |   16/16    1.0    16   30.0    3 |   16/16    1.0    16   39.0   39 |     158400    0   16/16
+  5   3   2   4 greedy       |   16/16    1.0    16   30.0    3 |   16/16    1.0    16   39.0   39 |     158400    0   16/16
+  5   3   3   1 random       |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     320000    0    0/16
+  5   3   3   1 sliding/1    |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     320000    0    0/16
+  5   3   3   1 greedy       |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     320000    0    0/16
+  5   3   3   2 random       |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     320000    0    0/16
+  5   3   3   2 sliding/1    |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     320000    0    0/16
+  5   3   3   2 greedy       |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     320000    0    0/16
+  5   3   3   4 random       |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     147264    0   16/16
+  5   3   3   4 sliding/1    |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     158400    0   16/16
+  5   3   3   4 greedy       |   16/16    0.0    16   40.0   40 |   16/16    0.0    16   40.0   40 |     158400    0   16/16
+(27 cells in 995.61ms)
+
+== B. 4-of-7 ==
+ratchet=fresh-entropy epochs=40 runs/cell=16 base seed=Some(2026) erasure-failure depth=0
+  n   t   k   p strategy     |     rec   rec@  sign    win  run |     rec   rec@  sign    win  run |      mixes hits     exh
+                             | EVOLVING (refresh + ratchet)     | STATIC BASELINE                  | cross-epoch
+  7   4   2   1 random       |    0/16      -     0    0.0    0 |   16/16    1.6    16   38.4   39 |     320000    0    0/16
+  7   4   2   1 greedy       |    0/16      -     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  7   4   2   2 random       |   16/16    3.1    16    9.9    1 |   16/16    1.6    16   38.4   39 |     320000    0    0/16
+  7   4   2   2 greedy       |   16/16    1.0    16   20.0    1 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  7   4   2   3 random       |   16/16    1.6    16   18.2    2 |   16/16    1.6    16   38.4   39 |     320000    0    0/16
+  7   4   2   3 greedy       |   16/16    1.0    16   26.0    2 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  7   4   3   1 random       |    0/16      -     0    0.0    0 |   16/16    1.1    16   38.9   39 |     320000    0    0/16
+  7   4   3   1 greedy       |    0/16      -     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  7   4   3   2 random       |   16/16    1.1    16   19.6    1 |   16/16    1.1    16   38.9   39 |     320000    0    0/16
+  7   4   3   2 greedy       |   16/16    1.0    16   20.0    1 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  7   4   3   3 random       |   16/16    1.1    16   25.8    2 |   16/16    1.1    16   38.9   39 |     320000    0    0/16
+  7   4   3   3 greedy       |   16/16    1.0    16   26.0    2 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+(12 cells in 824.15ms)
+
+== C. 3-of-5, deterministic ratchet (forward security only, no healing) ==
+ratchet=deterministic epochs=40 runs/cell=16 base seed=Some(2026) erasure-failure depth=0
+  n   t   k   p strategy     |     rec   rec@  sign    win  run |     rec   rec@  sign    win  run |      mixes hits     exh
+                             | EVOLVING (refresh + ratchet)     | STATIC BASELINE                  | cross-epoch
+  5   3   1   1 random       |    0/16      -    16   36.9   38 |   16/16    3.1    16   36.9   38 |      77126    0   16/16
+  5   3   1   1 greedy       |    0/16      -    16   38.0   38 |   16/16    2.0    16   38.0   38 |      81920    0   16/16
+  5   3   2   1 random       |    0/16      -    16   39.0   39 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  5   3   2   1 greedy       |    0/16      -    16   39.0   39 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+(4 cells in 148.48ms)
+
+== D1. 3-of-5, erasure fails: nodes keep 1 stale share epoch(s) ==
+ratchet=fresh-entropy epochs=40 runs/cell=16 base seed=Some(2026) erasure-failure depth=1
+  n   t   k   p strategy     |     rec   rec@  sign    win  run |     rec   rec@  sign    win  run |      mixes hits     exh
+                             | EVOLVING (refresh + ratchet)     | STATIC BASELINE                  | cross-epoch
+  5   3   1   1 sliding/k    |    0/16      -     0    0.0    0 |   16/16    2.0    16   38.0   38 |     320000    0    0/16
+  5   3   1   1 greedy       |    0/16      -     0    0.0    0 |   16/16    2.0    16   38.0   38 |     320000    0    0/16
+  5   3   2   1 sliding/k    |   16/16    1.0     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  5   3   2   1 greedy       |   16/16    1.0     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+(4 cells in 238.33ms)
+
+== D2. 3-of-5, erasure fails: nodes keep 2 stale share epoch(s) ==
+ratchet=fresh-entropy epochs=40 runs/cell=16 base seed=Some(2026) erasure-failure depth=2
+  n   t   k   p strategy     |     rec   rec@  sign    win  run |     rec   rec@  sign    win  run |      mixes hits     exh
+                             | EVOLVING (refresh + ratchet)     | STATIC BASELINE                  | cross-epoch
+  5   3   1   1 sliding/k    |   16/16    2.0     0    0.0    0 |   16/16    2.0    16   38.0   38 |     320000    0    0/16
+  5   3   1   1 greedy       |   16/16    2.0     0    0.0    0 |   16/16    2.0    16   38.0   38 |     320000    0    0/16
+  5   3   2   1 sliding/k    |   16/16    1.0     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+  5   3   2   1 greedy       |   16/16    1.0     0    0.0    0 |   16/16    1.0    16   39.0   39 |     320000    0    0/16
+(4 cells in 237.08ms)
+
+== E. Real hybrid keys (n=4 t=2 k=2 p=1 random fresh-entropy E=3) ==
+signing-capable epochs: [0, 1, 2]; signature proof: Some(SignatureProof { epoch: 0, attempted: 2, verified: 2 }) (141.15ms)
+n=4 t=2 k=1 p=1 greedy fresh-entropy E=6: evolving keys held/epoch [1, 1, 1, 1, 1, 1], capable epochs []; static baseline keys held/epoch [1, 2, 3, 4, 4, 4], capable epochs [1, 2, 3, 4, 5]
+
+total wall time 2.76s on 4 threads (informational, not a benchmark)
+
+real	0m8.497s
+user	0m0.000s
+sys	0m0.141s
+exit: 0

@@ -1,0 +1,54 @@
+# libFuzzer runs of fuzz/ targets, recorded 2026-12-05 (23:19-23:23 -05:00) on the bench machine in SUMMARY.md.
+# Built with: cargo +nightly (rustc 1.102.0-nightly (5df8c02af 2026-11-16)) build --release --manifest-path fuzz/Cargo.toml
+#   --target x86_64-pc-windows-msvc --bins, RUSTFLAGS as in the fuzz/Cargo.toml header (sancov + ASan + debug assertions).
+# Run: <target>.exe fuzz/corpus/<target> -max_total_time=60 -max_len=60000 -rss_limit_mb=4096 -print_final_stats=1
+# Seed corpus: structurally valid encodings with random contents (2-6 files per target, generated from the documented formats).
+# Excerpt per target: libFuzzer header, final status line and final stats (full logs are not kept in the repo).
+
+== hybrid_signature_decode
+INFO:        3 files found in fuzz/corpus/hybrid_signature_decode
+INFO: seed corpus: files: 3 min: 2b max: 54485b total: 88908b rss: 40Mb
+#5	INITED cov: 1479 ft: 1579 corp: 3/86Kb exec/s: 1 rss: 45Mb
+#999	DONE   cov: 1488 ft: 1770 corp: 43/1839Kb lim: 54485 exec/s: 16 rss: 170Mb
+Done 999 runs in 61 second(s)
+stat::number_of_executed_units: 999
+stat::average_exec_per_sec:     16
+stat::new_units_added:          42
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              170
+
+== public_key_decode
+INFO:        3 files found in fuzz/corpus/public_key_decode
+INFO: seed corpus: files: 3 min: 2658b max: 5327b total: 10643b rss: 40Mb
+#5	INITED cov: 645 ft: 1021 corp: 3/10643b exec/s: 0 rss: 43Mb
+#45656	DONE   cov: 686 ft: 1143 corp: 16/49Kb lim: 5723 exec/s: 748 rss: 403Mb
+Done 45656 runs in 61 second(s)
+stat::number_of_executed_units: 45656
+stat::average_exec_per_sec:     748
+stat::new_units_added:          44
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              403
+
+== transaction_decode
+INFO:        6 files found in fuzz/corpus/transaction_decode
+INFO: seed corpus: files: 6 min: 75b max: 54602b total: 65670b rss: 40Mb
+#8	INITED cov: 855 ft: 1113 corp: 6/64Kb exec/s: 0 rss: 44Mb
+#74407	DONE   cov: 990 ft: 1763 corp: 65/179Kb lim: 54872 exec/s: 1219 rss: 420Mb
+Done 74407 runs in 61 second(s)
+stat::number_of_executed_units: 74407
+stat::average_exec_per_sec:     1219
+stat::new_units_added:          218
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              420
+
+== share_decode
+INFO:        5 files found in fuzz/corpus/share_decode
+INFO: seed corpus: files: 5 min: 30b max: 54486b total: 54736b rss: 40Mb
+#6	INITED cov: 352 ft: 384 corp: 5/53Kb exec/s: 0 rss: 42Mb
+#2733295	DONE   cov: 422 ft: 703 corp: 63/56Kb lim: 60000 exec/s: 44808 rss: 417Mb
+Done 2733295 runs in 61 second(s)
+stat::number_of_executed_units: 2733295
+stat::average_exec_per_sec:     44808
+stat::new_units_added:          114
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              417

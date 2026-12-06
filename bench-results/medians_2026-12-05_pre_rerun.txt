@@ -1,0 +1,81 @@
+# Criterion medians as they stood BEFORE the post-review re-runs, printed by medians.py from criterion's target directory
+# at 2026-12-05 ~23:45 (the same moment the first in-repo snapshot was taken; that snapshot was later refreshed with the
+# re-run entries, see medians_2026-12-05.txt). Kept because it is the only stored record of the original runs' medians for
+# refresh_round_32B/* and hybrid_*/public_key_decode (eager decoding). Caveat: the five */verify rows of ml_dsa_87,
+# slh_dsa_shake_256f/256s and hybrid_* are NOT from the original run: a reviewer's verification run (23:32) had already
+# overwritten them.
+
+| benchmark | median | 95% CI of median | samples |
+|---|---|---|---|
+| `ml_dsa_87/keygen` | 297.07 µs | 296.04 µs .. 302.20 µs | 100 |
+| `ml_dsa_87/sign` | 1.15 ms | 1.10 ms .. 1.23 ms | 100 |
+| `ml_dsa_87/verify` | 140.69 µs | 139.48 µs .. 143.05 µs | 100 |
+| `slh_dsa_shake_256f/keygen` | 4.70 ms | 4.57 ms .. 4.85 ms | 20 |
+| `slh_dsa_shake_256f/sign` | 93.18 ms | 90.40 ms .. 97.41 ms | 20 |
+| `slh_dsa_shake_256f/verify` | 2.57 ms | 2.35 ms .. 2.85 ms | 50 |
+| `slh_dsa_shake_256s/keygen` | 74.83 ms | 70.16 ms .. 79.89 ms | 10 |
+| `slh_dsa_shake_256s/sign` | 880.35 ms | 858.35 ms .. 895.29 ms | 10 |
+| `slh_dsa_shake_256s/verify` | 1.30 ms | 1.19 ms .. 1.48 ms | 50 |
+| `hybrid_mldsa87_slh256f/keygen` | 4.85 ms | 4.70 ms .. 5.03 ms | 20 |
+| `hybrid_mldsa87_slh256f/public_key_decode` | 123.84 µs | 122.44 µs .. 126.52 µs | 50 |
+| `hybrid_mldsa87_slh256f/sign` | 95.41 ms | 91.60 ms .. 97.67 ms | 20 |
+| `hybrid_mldsa87_slh256f/signature_decode` | 1.12 µs | 1.11 µs .. 1.12 µs | 50 |
+| `hybrid_mldsa87_slh256f/verify` | 3.41 ms | 3.05 ms .. 3.85 ms | 50 |
+| `hybrid_mldsa87_slh256s/keygen` | 68.25 ms | 68.07 ms .. 68.53 ms | 10 |
+| `hybrid_mldsa87_slh256s/public_key_decode` | 117.75 µs | 117.39 µs .. 118.13 µs | 50 |
+| `hybrid_mldsa87_slh256s/sign` | 828.33 ms | 796.76 ms .. 896.83 ms | 10 |
+| `hybrid_mldsa87_slh256s/signature_decode` | 760.2 ns | 742.4 ns .. 781.5 ns | 50 |
+| `hybrid_mldsa87_slh256s/verify` | 1.31 ms | 1.30 ms .. 1.33 ms | 50 |
+| `static_vs_evolving_256f/evolving/evolve` | 4.77 ms | 4.74 ms .. 4.83 ms | 20 |
+| `static_vs_evolving_256f/evolving/prepare_evolve` | 4.65 ms | 4.57 ms .. 5.02 ms | 20 |
+| `static_vs_evolving_256f/evolving/ratchet_seed_step` | 260.1 ns | 252.6 ns .. 263.5 ns | 50 |
+| `static_vs_evolving_256f/static/sign` | 120.27 ms | 117.33 ms .. 124.52 ms | 20 |
+| `static_vs_evolving_256f/static/verify` | 2.58 ms | 2.48 ms .. 2.70 ms | 50 |
+| `static_vs_evolving_256s/evolving/evolve` | 80.63 ms | 76.05 ms .. 93.17 ms | 10 |
+| `static_vs_evolving_256s/evolving/prepare_evolve` | 93.23 ms | 89.19 ms .. 96.52 ms | 10 |
+| `static_vs_evolving_256s/evolving/ratchet_seed_step` | 261.3 ns | 252.1 ns .. 275.3 ns | 50 |
+| `static_vs_evolving_256s/static/sign` | 893.01 ms | 861.75 ms .. 962.16 ms | 10 |
+| `static_vs_evolving_256s/static/verify` | 1.35 ms | 1.30 ms .. 1.44 ms | 50 |
+| `threshold_3of5_256f/sign_3_parallel` | 114.41 ms | 106.98 ms .. 123.53 ms | 20 |
+| `threshold_3of5_256f/verify_parallel` | 3.34 ms | 3.11 ms .. 3.59 ms | 50 |
+| `threshold_3of5_256f/verify_sequential` | 8.36 ms | 8.17 ms .. 9.28 ms | 50 |
+| `shamir_32B/reconstruct/2-of-3` | 288.8 ns | 273.2 ns .. 326.5 ns | 100 |
+| `shamir_32B/reconstruct/3-of-5` | 334.5 ns | 317.5 ns .. 357.7 ns | 100 |
+| `shamir_32B/reconstruct/4-of-7` | 556.1 ns | 545.8 ns .. 557.4 ns | 100 |
+| `shamir_32B/reconstruct/6-of-10` | 574.4 ns | 558.2 ns .. 601.9 ns | 100 |
+| `shamir_32B/reconstruct/9-of-16` | 923.2 ns | 908.1 ns .. 950.4 ns | 100 |
+| `shamir_32B/split/2-of-3` | 169.0 ns | 168.1 ns .. 169.5 ns | 100 |
+| `shamir_32B/split/3-of-5` | 305.4 ns | 291.6 ns .. 334.5 ns | 100 |
+| `shamir_32B/split/4-of-7` | 668.7 ns | 591.5 ns .. 697.9 ns | 100 |
+| `shamir_32B/split/6-of-10` | 667.7 ns | 660.9 ns .. 674.9 ns | 100 |
+| `shamir_32B/split/9-of-16` | 1.32 µs | 1.27 µs .. 1.49 µs | 100 |
+| `shamir_4KiB_3of5/reconstruct` | 2.12 µs (1,838.8 MiB/s) | 2.08 µs .. 2.19 µs | 100 |
+| `shamir_4KiB_3of5/split` | 11.41 µs (342.2 MiB/s) | 10.89 µs .. 12.23 µs | 100 |
+| `refresh_round_32B/1_thread/3` | 3.08 µs | 2.96 µs .. 3.52 µs | 100 |
+| `refresh_round_32B/1_thread/5` | 8.97 µs | 8.87 µs .. 9.07 µs | 100 |
+| `refresh_round_32B/1_thread/7` | 11.84 µs | 11.67 µs .. 12.03 µs | 100 |
+| `refresh_round_32B/1_thread/10` | 19.00 µs | 18.71 µs .. 19.36 µs | 100 |
+| `refresh_round_32B/1_thread/16` | 40.61 µs | 39.54 µs .. 42.22 µs | 100 |
+| `refresh_round_32B/global_pool/3` | 91.15 µs | 81.15 µs .. 92.65 µs | 100 |
+| `refresh_round_32B/global_pool/5` | 110.81 µs | 109.51 µs .. 111.79 µs | 100 |
+| `refresh_round_32B/global_pool/7` | 86.85 µs | 86.15 µs .. 87.65 µs | 100 |
+| `refresh_round_32B/global_pool/10` | 91.11 µs | 90.53 µs .. 91.94 µs | 100 |
+| `refresh_round_32B/global_pool/16` | 95.03 µs | 94.52 µs .. 95.90 µs | 100 |
+| `refresh_node_local/apply/3` | 8.3 ns | 8.2 ns .. 8.6 ns | 100 |
+| `refresh_node_local/apply/5` | 12.4 ns | 12.1 ns .. 13.3 ns | 100 |
+| `refresh_node_local/apply/7` | 16.0 ns | 15.7 ns .. 17.2 ns | 100 |
+| `refresh_node_local/apply/10` | 22.3 ns | 21.8 ns .. 23.0 ns | 100 |
+| `refresh_node_local/apply/16` | 39.0 ns | 38.5 ns .. 39.8 ns | 100 |
+| `refresh_node_local/deal/3` | 206.0 ns | 204.8 ns .. 207.9 ns | 100 |
+| `refresh_node_local/deal/5` | 517.0 ns | 510.2 ns .. 531.3 ns | 100 |
+| `refresh_node_local/deal/7` | 486.2 ns | 481.4 ns .. 492.4 ns | 100 |
+| `refresh_node_local/deal/10` | 787.5 ns | 780.7 ns .. 799.6 ns | 100 |
+| `refresh_node_local/deal/16` | 1.47 µs | 1.46 µs .. 1.50 µs | 100 |
+| `batch_verify_96_hybrid_256f/sequential_no_rayon` | 250.63 ms (383.0 elem/s) | 244.55 ms .. 257.51 ms | 10 |
+| `batch_verify_96_hybrid_256f/threads/1` | 247.75 ms (387.5 elem/s) | 245.02 ms .. 258.40 ms | 10 |
+| `batch_verify_96_hybrid_256f/threads/2` | 125.30 ms (766.1 elem/s) | 123.21 ms .. 133.19 ms | 10 |
+| `batch_verify_96_hybrid_256f/threads/4` | 67.36 ms (1,425.2 elem/s) | 65.41 ms .. 71.40 ms | 10 |
+| `batch_verify_96_hybrid_256f/threads/8` | 41.10 ms (2,336.0 elem/s) | 40.40 ms .. 42.58 ms | 10 |
+| `batch_verify_96_hybrid_256f/threads/12` | 30.29 ms (3,169.5 elem/s) | 29.46 ms .. 30.71 ms | 10 |
+| `batch_verify_96_hybrid_256f/threads/16` | 25.19 ms (3,810.3 elem/s) | 24.75 ms .. 25.69 ms | 10 |
+| `batch_verify_96_hybrid_256f/threads/24` | 20.76 ms (4,624.4 elem/s) | 19.98 ms .. 21.20 ms | 10 |

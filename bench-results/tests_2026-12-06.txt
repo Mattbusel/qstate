@@ -1,0 +1,176 @@
+# Output of: CARGO_BUILD_JOBS=4 cargo test --release   (lib unit tests, tests/properties.rs, doctests)
+# Run finished 2026-12-06T00:25:56-05:00 on the bench machine in SUMMARY.md (shared desktop, in use), on the tree with the new docs.
+# Totals: 129 + 15 + 1 = 145 passed, 0 failed. Also run afterwards: cargo test --release --example distributed_demo
+#   -> 'test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out' (5 unit tests of the demo's checks).
+# rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+    Finished `release` profile [optimized] target(s) in 21.98s
+     Running unittests src\lib.rs (C:\Users\Matthew\.cargo\cargo-target\release\build\qstate/39e074e5cdff28f8\out\qstate-39e074e5cdff28f8.exe)
+
+running 129 tests
+test chain::codec::tests::roundtrip_and_strictness ... ok
+test chain::tests::mutated_encoding_never_decodes_to_the_same_bytes ... ok
+test gf256::tests::exhaustive_inv ... ok
+test gf256::tests::generator_has_full_order ... ok
+test gf256::tests::known_aes_vectors ... ok
+test gf256::tests::exhaustive_mul_matches_reference ... ok
+test gf256::tests::field_axioms ... ok
+test gf256::tests::lagrange_interpolates_line ... ok
+test chain::tests::transfer_and_data_roundtrip ... ok
+test hash::tests::domain_separation_distinguishes_purpose_and_field_split ... ok
+test hash::tests::hex ... ok
+test hash::tests::ds_message_layout ... ok
+test chain::tests::transaction_decoding_never_panics ... ok
+test gf256::tests::slice_kernels_match_scalar ... ok
+test hash::tests::shake_prefix_property ... ok
+test gf256::tests::exhaustive_div ... ok
+test hybrid::tests::erased_key_cannot_sign ... ok
+test keys::tests::decoded_public_key_expands_lazily ... ok
+test chain::tests::sighash_binds_every_field ... ok
+test keys::tests::derivation_is_deterministic_and_seed_bound ... ok
+test keys::tests::explicit_erasure_and_redacted_debug ... ok
+test hybrid::tests::context_length_limit ... ok
+test hybrid::tests::stripped_half_is_not_a_plain_signature_on_msg ... ok
+test keys::tests::ml_dsa_pk_decode_is_a_bijection ... ok
+test keys::tests::seed_drop_zeroizes ... ok
+test keys::tests::seed_handling ... ok
+test hybrid::tests::debug_shows_lengths_only ... ok
+test keys::tests::param_ids ... ok
+test hybrid::tests::signature_encoding_is_strict ... ok
+test chain::tests::expired_tx_rejected ... ok
+test hybrid::tests::wrong_message_ctx_key_and_params_fail ... ok
+test chain::tests::junk_authorization_keeps_txid_but_not_wtxid ... ok
+test hybrid::tests::hedged_signatures_differ ... ok
+test hybrid::tests::sign_verify_roundtrip_256f ... ok
+test policy::tests::from_rotations_checks_each_statement ... ok
+test keys::tests::public_key_roundtrip_and_strict_decoding ... ok
+test keys::tests::parameter_sets_get_independent_slh_keys ... ok
+test policy::tests::keyset_encoding_is_strict ... ok
+test policy::tests::authorization_encoding ... ok
+test chain::tests::cross_chain_replay_rejected ... ok
+test chain::tests::reordered_nonce_rejected ... ok
+test chain::tests::transfer_applies ... ok
+test chain::tests::rotation_from_wrong_keyset_rejected ... ok
+test chain::tests::rotation_by_fewer_than_t_rejected ... ok
+test hybrid::tests::tampering_each_half_is_detected_independently ... ok
+test parallel::tests::batch_sign_many_keys ... ok
+test proactive::tests::commitments_detect_tampering ... ok
+test chain::tests::encodings_roundtrip_and_are_strict ... ok
+test proactive::tests::committee_rejects_bad_inputs ... ok
+test proactive::tests::manual_distributed_round_matches_committee_semantics ... ok
+test proactive::tests::dealings_have_zero_constant ... ok
+test proactive::tests::mixes_across_many_epochs_never_recover ... ok
+test proactive::tests::os_rng_refresh_round ... ok
+test policy::tests::keyset_validation ... ok
+test proactive::tests::cross_epoch_mixes_yield_wrong_secret ... ok
+test proactive::tests::refresh_share_validation ... ok
+test proactive::tests::refreshed_shares_reconstruct_same_secret ... ok
+test proactive::tests::prop_refresh_preserves_secret ... ok
+test proactive::tests::many_rounds_stay_consistent ... ok
+test proactive::tests::zero_share_encoding_strict ... ok
+test proactive::tests::tampered_dealing_detected_in_process ... ok
+test parallel::tests::with_threads_controls_pool_size ... ok
+test chain::tests::tampering_and_threshold_failures_change_nothing ... ok
+test ratchet::tests::commit_rejects_foreign_pending ... ok
+test ratchet::tests::debug_is_redacted ... ok
+test parallel::tests::parallel_threshold_matches_sequential ... ok
+test ratchet::tests::chain_of_epochs_all_distinct_and_linked ... ok
+test chain::tests::payload_rules ... ok
+test ratchet::tests::different_epochs_entropy_and_seeds_give_different_keys ... ok
+test ratchet::tests::old_seed_is_zeroized_on_evolve ... ok
+test ratchet::tests::epoch_overflow_is_an_error ... ok
+test shamir::tests::encoding_roundtrip_and_strictness ... ok
+test ratchet::tests::evolution_is_deterministic_given_entropy ... ok
+test shamir::tests::debug_is_redacted ... ok
+test shamir::tests::detects_corrupted_extra_share ... ok
+test parallel::tests::batch_sign_and_verify_match_sequential ... ok
+test ratchet::tests::os_entropy_evolution_is_unpredictable ... ok
+test ratchet::tests::rotation_statement_encoding ... ok
+test shamir::tests::every_t_subset_reconstructs ... ok
+test shamir::tests::params_validation ... ok
+test shamir::tests::rejects_duplicate_and_zero_indices ... ok
+test shamir::tests::rejects_mixed_epochs ... ok
+test sim::tests::attack_catches_a_relabel_only_refresh ... ok
+test shamir::tests::unchecked_ignores_epochs ... ok
+test sim::tests::below_is_in_range_and_covers ... ok
+test shamir::tests::prop_roundtrip ... ok
+test shamir::tests::threshold_one_and_full ... ok
+test shamir::tests::rejects_mixed_thresholds_and_lengths ... ok
+test shamir::tests::rejects_too_few ... ok
+test sim::tests::combinatorics_helpers ... ok
+test sim::tests::config_validation ... ok
+test proactive::tests::commitments_do_not_give_an_offline_test_of_the_secret ... ok
+test policy::tests::authorizations_bound_to_message_ctx_epoch_and_keyset ... ok
+test policy::tests::t_minus_one_rejected ... ok
+test sim::tests::fixed_set_below_t_is_harmless_even_when_static ... ok
+test ratchet::tests::prepare_then_commit_keeps_old_key_until_commit ... ok
+test sim::tests::forward_derivation_matches_real_ratchet ... ok
+test policy::tests::duplicate_signer_rejected ... ok
+test policy::tests::t_distinct_valid_members_accepted ... ok
+test sim::tests::os_rng_mode_runs ... ok
+test sim::tests::sampled_mixes_when_over_budget ... ok
+test sim::tests::static_baseline_recovers_once_t_distinct_nodes_seen ... ok
+test sim::tests::refresh_without_key_evolution_protects_only_custody ... ok
+test sim::tests::strategies_pick_what_they_promise ... ok
+test sim::tests::sample_counts_distinct_mixes_only ... ok
+test sim::tests::window_summary ... ok
+test policy::tests::rotation_with_t_current_signatures ... ok
+test policy::tests::unchanged_member_key_still_epoch_bound ... ok
+test sim::tests::stolen_keys_produce_valid_signatures ... ok
+test sim::tests::sweep_rows_and_table ... ok
+test sim::tests::full_hybrid_matches_seed_only_model ... ok
+test hybrid::tests::sign_verify_roundtrip_256s ... ok
+test chain::tests::old_epoch_tx_rejected_after_rotation ... ok
+test sim::tests::seeded_runs_are_reproducible ... ok
+test sim::tests::refresh_period_bounds_the_greedy_adversary ... ok
+test sim::tests::prop_recovered_iff_t_shares_in_one_epoch ... ok
+test sim::tests::k_below_t_with_refresh_every_epoch_never_recovers ... ok
+test chain::tests::replay_same_tx_twice_rejected ... ok
+test parallel::tests::seeded_batch_is_reproducible ... ok
+test policy::tests::mislabeled_out_of_range_and_non_member_rejected ... ok
+test sim::tests::k_at_least_t_recovers_immediately ... ok
+test sim::tests::mixes_that_fit_the_cap_are_enumerated ... ok
+test sim::tests::deterministic_ratchet_does_not_heal ... ok
+test sim::tests::baseline_shares_the_random_schedule ... ok
+test sim::tests::exhaustive_cross_epoch_mixes_never_hit ... ok
+test chain::tests::block_matches_sequential_application ... ok
+test policy::tests::rotation_by_fewer_than_t_rejected ... ok
+test policy::tests::old_keyset_signers_rejected_after_rotation ... ok
+test sim::tests::failed_erasure_lets_stale_shares_combine ... ok
+
+test result: ok. 129 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.15s
+
+     Running tests\properties.rs (C:\Users\Matthew\.cargo\cargo-target\release\build\qstate/217f85b0a6ad5254\out\properties-217f85b0a6ad5254.exe)
+
+running 15 tests
+test corrupted_share_among_t_plus_one_is_detected ... ok
+test shamir_round_trip ... ok
+test decoders_never_panic_on_arbitrary_bytes ... ok
+test cross_epoch_mixes_never_reconstruct ... ok
+test refresh_preserves_secret ... ok
+test decoders_never_panic_on_mutated_signatures_and_keys ... ok
+test signed_transaction_encoding_round_trips ... ok
+test decoders_never_panic_on_mutated_signed_transactions ... ok
+test decoders_never_panic_on_mutated_transactions ... ok
+test transaction_encoding_round_trips ... ok
+test decoders_never_panic_on_mutated_small_encodings ... ok
+test decoders_never_panic_on_arbitrary_exact_length_bodies ... ok
+test random_keys_and_signatures_decode_and_never_verify ... ok
+test hybrid_256f_round_trip_and_tamper ... ok
+test hybrid_256s_round_trip_and_tamper ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.85s
+
+   Doc-tests qstate
+
+running 1 test
+test src\lib.rs - (line 34) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+all doctests ran in 0.66s; merged doctests compilation took 0.39s
+
+real	0m27.889s
+user	0m0.000s
+sys	0m0.015s
+exit status: 0

@@ -1,0 +1,88 @@
+# Output of: CARGO_BUILD_JOBS=4 cargo run --release --example blockchain_auth
+# Run finished 2026-12-06T00:11:03-05:00 on the bench machine in SUMMARY.md (shared desktop, in use; timings are single-run readings, not measurements).
+# The example asserts every expected acceptance and rejection and panics otherwise.
+# rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+    Finished `release` profile [optimized] target(s) in 0.80s
+     Running `C:\Users\Matthew\.cargo\cargo-target\release\examples\blockchain_auth.exe`
+qstate blockchain authorization walk-through
+hybrid = ML-DSA-87 AND SLH-DSA-SHAKE-256f; every authorization must pass both
+
+== 1. Key generation: Alice's 3-of-5 committee, Bob's single key
+  6 hybrid key pairs from fresh OS-random seeds in 27.4ms
+  alice node 0: epoch 0, public key 9235dd4a7785f4dc
+  alice node 1: epoch 0, public key 2c8503b04d8bb69d
+  alice node 2: epoch 0, public key 94bb33d66fcdba98
+  alice node 3: epoch 0, public key 6d3f4598e0d9fcf6
+  alice node 4: epoch 0, public key c1118d4698660335
+  alice key set: KeySet { epoch: 0, threshold: 3, members: 5, fingerprint: "0cf2c98f12c0a3a8464f3d1aa6adc07e676229e3d6282e48b4760d2dcfb34dc1" }
+  public key size 2658 bytes each, key set encoding 13301 bytes
+
+== 2. Genesis
+  chain 7001: alice account 05a3cb14581ec1f9, bob account 4df912bccafae01a
+  alice 1000 (nonce 0, epoch 0), bob 100 (nonce 0)
+
+== 3. Alice pays Bob 250 (nodes 0, 2, 4 sign in parallel)
+  sighash (SHAKE256, 64 B) 6e130a63a3646787..
+  signed transaction: 163582 bytes (3 authorizations); 3 signatures in 103.5ms, threshold check in 2.7ms
+  [accepted] payment: nonce 0 at height 0, signers [0, 2, 4]
+  alice 750 (nonce 1, epoch 0), bob 350 (nonce 0)
+
+== 4. Replay and forgery attempts
+  [rejected] same transaction submitted again: bad nonce: expected 1, found 0
+  [rejected] replay on another chain (same accounts exist there): wrong chain: ledger is chain 7002, transaction is for chain 7001
+  [rejected] same signatures, chain id field rewritten to the other chain: not authorized: policy violation: authorization from member 0 does not verify
+  [rejected] only 2 of the required 3 signatures: not authorized: threshold not met: need 3, got 2
+  [rejected] node 0 signs twice to fake a third signer: not authorized: policy violation: duplicate signer index 0
+  [rejected] amount changed from 500 to 700 after signing: not authorized: policy violation: authorization from member 0 does not verify
+  [rejected] nonce n+1 submitted before nonce n: bad nonce: expected 1, found 2
+  [accepted] nonce n: nonce 1 at height 0, signers [0, 1, 2]
+  [accepted] nonce n+1, now in order: nonce 2 at height 0, signers [2, 3, 4]
+  [rejected] valid through height 2, submitted at height 3: expired: valid through height 2, ledger is at height 3
+  alice 720 (nonce 3, epoch 0), bob 380 (nonce 0)
+
+== 5. Mobile adversary, epoch 0: steals the memory of nodes 0 and 1 (2 < t = 3)
+  [rejected] attacker signs with the 2 stolen keys: not authorized: threshold not met: need 3, got 2
+  attacker also holds a fully signed, unsubmitted epoch-0 transaction with nonce 4
+
+== 6. Key rotation: each node ratchets its key forward with 32 bytes of fresh OS entropy
+  node 0: epoch 0 key 9235dd4a7785f4dc -> epoch 1 key 280ccad7cc1c3b27
+  node 1: epoch 0 key 2c8503b04d8bb69d -> epoch 1 key 17e8032755c04105
+  node 2: epoch 0 key 94bb33d66fcdba98 -> epoch 1 key 234750da5a8c8008
+  node 3: epoch 0 key 6d3f4598e0d9fcf6 -> epoch 1 key e10c56f20e6eec9b
+  node 4: epoch 0 key c1118d4698660335 -> epoch 1 key 86911ea1c038c986
+  [rejected] attacker tries to rotate the keys with its 2 stolen keys: not authorized: threshold not met: need 3, got 2
+  rotation transaction: 176888 bytes
+  [accepted] rotation signed by 3 current (epoch-0) keys: nonce 3 at height 3, signers [1, 2, 3]
+  nodes committed; epoch-0 seeds and keys zeroized. alice key set now KeySet { epoch: 1, threshold: 3, members: 5, fingerprint: "6eef050ddfd000e1b6b70a3086299ae2f434c1e8fb2b0d33635455e7dc9817ac" }
+
+== 7. Mobile adversary after the rotation
+  [rejected] held epoch-0 transaction submitted after the rotation: key set epoch mismatch: account is at epoch 1, transaction says 0
+  [rejected] held transaction relabelled as epoch 1: not authorized: policy violation: authorization from member 2 does not verify
+  stolen node 0 seed ratcheted without the fresh entropy: key 87b84eb3b97db2e6 != real epoch-1 key 280ccad7cc1c3b27
+  stolen node 1 seed ratcheted without the fresh entropy: key 7592accfac458a87 != real epoch-1 key 17e8032755c04105
+  [rejected] 1 current key + 2 stolen epoch-0 keys: not authorized: policy violation: authorization from member 0 does not verify
+  usable compromise window closed at the rotation: the adversary never held 3 keys of one epoch
+
+== 8. Honest payment with the new keys (nodes 0, 3, 4)
+  [accepted] epoch-1 payment: nonce 4 at height 3, signers [0, 3, 4]
+  alice 620 (nonce 5, epoch 1), bob 480 (nonce 0)
+
+== 9. A block of 5 transactions, signatures pre-verified in parallel
+  block applied in 4.0ms (single run)
+  tx 0: accepted, Transferred { to: AccountId(4df912bccafae01a868ce0e2c436f5126cc7ae6ac022b2b97c8a933d54e7b7ae), amount: 1 }
+  tx 1: accepted, Transferred { to: AccountId(4df912bccafae01a868ce0e2c436f5126cc7ae6ac022b2b97c8a933d54e7b7ae), amount: 2 }
+  tx 2: rejected, bad nonce: expected 7, found 4
+  tx 3: accepted, Transferred { to: AccountId(4df912bccafae01a868ce0e2c436f5126cc7ae6ac022b2b97c8a933d54e7b7ae), amount: 3 }
+  tx 4: accepted, DataRecorded { len: 19 }
+
+== Final state
+  alice 614 (nonce 8, epoch 1), bob 486 (nonce 1)
+  height 4, state root e70262a38167780de19281b9887948d2504044b76e2e71da73769a2e38660eaf
+
+all expected acceptances and rejections observed
+
+real	0m2.749s
+user	0m0.000s
+sys	0m0.030s
+exit status: 0

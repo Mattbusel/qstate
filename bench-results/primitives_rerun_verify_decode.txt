@@ -1,0 +1,105 @@
+    Finished `bench` profile [optimized] target(s) in 0.13s
+     Running benches\primitives.rs (C:\Users\Matthew\.cargo\cargo-target\release\build\qstate/5127349ab25966d0\out\primitives-5127349ab25966d0.exe)
+Gnuplot not found, using plotters backend
+Benchmarking ml_dsa_87/verify
+Benchmarking ml_dsa_87/verify: Warming up for 1.0000 s
+Benchmarking ml_dsa_87/verify: Collecting 100 samples in estimated 4.2010 s (30k iterations)
+Benchmarking ml_dsa_87/verify: Analyzing
+ml_dsa_87/verify        time:   [139.41 µs 141.56 µs 144.75 µs]
+                        change: [−13.885% −10.155% −6.3677%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 12 outliers among 100 measurements (12.00%)
+  8 (8.00%) high mild
+  4 (4.00%) high severe
+
+Benchmarking slh_dsa_shake_256f/verify
+Benchmarking slh_dsa_shake_256f/verify: Warming up for 1.0000 s
+Benchmarking slh_dsa_shake_256f/verify: Collecting 50 samples in estimated 5.7295 s (2550 iterations)
+Benchmarking slh_dsa_shake_256f/verify: Analyzing
+slh_dsa_shake_256f/verify
+                        time:   [2.2698 ms 2.3337 ms 2.4028 ms]
+                        change: [−21.129% −16.106% −10.711%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 9 outliers among 50 measurements (18.00%)
+  2 (4.00%) high mild
+  7 (14.00%) high severe
+
+Benchmarking slh_dsa_shake_256s/verify
+Benchmarking slh_dsa_shake_256s/verify: Warming up for 1.0000 s
+Benchmarking slh_dsa_shake_256s/verify: Collecting 50 samples in estimated 4.6416 s (3825 iterations)
+Benchmarking slh_dsa_shake_256s/verify: Analyzing
+slh_dsa_shake_256s/verify
+                        time:   [1.1653 ms 1.1927 ms 1.2267 ms]
+                        change: [−21.525% −16.132% −10.425%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 7 outliers among 50 measurements (14.00%)
+  2 (4.00%) high mild
+  5 (10.00%) high severe
+
+Benchmarking hybrid_mldsa87_slh256f/verify
+Benchmarking hybrid_mldsa87_slh256f/verify: Warming up for 1.0000 s
+Benchmarking hybrid_mldsa87_slh256f/verify: Collecting 50 samples in estimated 6.7734 s (2550 iterations)
+Benchmarking hybrid_mldsa87_slh256f/verify: Analyzing
+hybrid_mldsa87_slh256f/verify
+                        time:   [2.5876 ms 2.6452 ms 2.7134 ms]
+                        change: [−27.998% −23.563% −18.720%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 7 outliers among 50 measurements (14.00%)
+  2 (4.00%) high mild
+  5 (10.00%) high severe
+Benchmarking hybrid_mldsa87_slh256f/public_key_decode
+Benchmarking hybrid_mldsa87_slh256f/public_key_decode: Warming up for 1.0000 s
+Benchmarking hybrid_mldsa87_slh256f/public_key_decode: Collecting 50 samples in estimated 4.0015 s (706k iterations)
+Benchmarking hybrid_mldsa87_slh256f/public_key_decode: Analyzing
+hybrid_mldsa87_slh256f/public_key_decode
+                        time:   [4.5688 µs 4.6698 µs 4.8107 µs]
+                        change: [−96.419% −96.208% −95.972%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 8 outliers among 50 measurements (16.00%)
+  1 (2.00%) high mild
+  7 (14.00%) high severe
+Benchmarking hybrid_mldsa87_slh256f/public_key_decode_and_expand
+Benchmarking hybrid_mldsa87_slh256f/public_key_decode_and_expand: Warming up for 1.0000 s
+Benchmarking hybrid_mldsa87_slh256f/public_key_decode_and_expand: Collecting 50 samples in estimated 4.1402 s (32k iterations)
+Benchmarking hybrid_mldsa87_slh256f/public_key_decode_and_expand: Analyzing
+hybrid_mldsa87_slh256f/public_key_decode_and_expand
+                        time:   [122.31 µs 129.20 µs 137.65 µs]
+Found 6 outliers among 50 measurements (12.00%)
+  6 (12.00%) high severe
+
+Benchmarking hybrid_mldsa87_slh256s/verify
+Benchmarking hybrid_mldsa87_slh256s/verify: Warming up for 1.0000 s
+Benchmarking hybrid_mldsa87_slh256s/verify: Collecting 50 samples in estimated 4.9866 s (3825 iterations)
+Benchmarking hybrid_mldsa87_slh256s/verify: Analyzing
+hybrid_mldsa87_slh256s/verify
+                        time:   [1.3076 ms 1.3377 ms 1.3771 ms]
+                        change: [−3.3216% −0.2502% +2.8329%] (p = 0.88 > 0.05)
+                        No change in performance detected.
+Found 7 outliers among 50 measurements (14.00%)
+  2 (4.00%) high mild
+  5 (10.00%) high severe
+Benchmarking hybrid_mldsa87_slh256s/public_key_decode
+Benchmarking hybrid_mldsa87_slh256s/public_key_decode: Warming up for 1.0000 s
+Benchmarking hybrid_mldsa87_slh256s/public_key_decode: Collecting 50 samples in estimated 4.0033 s (776k iterations)
+Benchmarking hybrid_mldsa87_slh256s/public_key_decode: Analyzing
+hybrid_mldsa87_slh256s/public_key_decode
+                        time:   [4.5816 µs 4.7425 µs 4.9267 µs]
+                        change: [−96.174% −96.077% −95.961%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 7 outliers among 50 measurements (14.00%)
+  1 (2.00%) high mild
+  6 (12.00%) high severe
+Benchmarking hybrid_mldsa87_slh256s/public_key_decode_and_expand
+Benchmarking hybrid_mldsa87_slh256s/public_key_decode_and_expand: Warming up for 1.0000 s
+Benchmarking hybrid_mldsa87_slh256s/public_key_decode_and_expand: Collecting 50 samples in estimated 4.1344 s (32k iterations)
+Benchmarking hybrid_mldsa87_slh256s/public_key_decode_and_expand: Analyzing
+hybrid_mldsa87_slh256s/public_key_decode_and_expand
+                        time:   [120.73 µs 124.06 µs 128.35 µs]
+Found 4 outliers among 50 measurements (8.00%)
+  1 (2.00%) high mild
+  3 (6.00%) high severe
+
+
+real	0m55.659s
+user	0m0.015s
+sys	0m0.000s

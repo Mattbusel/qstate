@@ -1,0 +1,118 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `bench` profile [optimized] target(s) in 0.21s
+     Running benches\evolving.rs (C:\Users\Matthew\.cargo\cargo-target\release\build\qstate/901a3d6546a7971c\out\evolving-901a3d6546a7971c.exe)
+Gnuplot not found, using plotters backend
+Benchmarking static_vs_evolving_256f/static/sign
+Benchmarking static_vs_evolving_256f/static/sign: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256f/static/sign: Collecting 20 samples in estimated 8.7995 s (100 iterations)
+Benchmarking static_vs_evolving_256f/static/sign: Analyzing
+static_vs_evolving_256f/static/sign
+                        time:   [111.40 ms 118.95 ms 126.08 ms]
+Found 4 outliers among 20 measurements (20.00%)
+  3 (15.00%) low mild
+  1 (5.00%) high mild
+Benchmarking static_vs_evolving_256f/evolving/evolve
+Benchmarking static_vs_evolving_256f/evolving/evolve: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256f/evolving/evolve: Collecting 20 samples in estimated 8.1385 s (620 iterations)
+Benchmarking static_vs_evolving_256f/evolving/evolve: Analyzing
+static_vs_evolving_256f/evolving/evolve
+                        time:   [4.7509 ms 4.8968 ms 5.1502 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking static_vs_evolving_256f/evolving/prepare_evolve
+Benchmarking static_vs_evolving_256f/evolving/prepare_evolve: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256f/evolving/prepare_evolve: Collecting 20 samples in estimated 8.0871 s (1740 iterations)
+Benchmarking static_vs_evolving_256f/evolving/prepare_evolve: Analyzing
+static_vs_evolving_256f/evolving/prepare_evolve
+                        time:   [4.7140 ms 4.9043 ms 5.1278 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+Benchmarking static_vs_evolving_256f/static/verify
+Benchmarking static_vs_evolving_256f/static/verify: Warming up for 1.0000 s
+
+Warning: Unable to complete 50 samples in 3.0s. You may wish to increase target time to 3.6s, enable flat sampling, or reduce sample count to 30.
+Benchmarking static_vs_evolving_256f/static/verify: Collecting 50 samples in estimated 3.6352 s (1275 iterations)
+Benchmarking static_vs_evolving_256f/static/verify: Analyzing
+static_vs_evolving_256f/static/verify
+                        time:   [2.5855 ms 2.7028 ms 2.8471 ms]
+Found 3 outliers among 50 measurements (6.00%)
+  3 (6.00%) high mild
+Benchmarking static_vs_evolving_256f/evolving/ratchet_seed_step
+Benchmarking static_vs_evolving_256f/evolving/ratchet_seed_step: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256f/evolving/ratchet_seed_step: Collecting 50 samples in estimated 3.0003 s (10M iterations)
+Benchmarking static_vs_evolving_256f/evolving/ratchet_seed_step: Analyzing
+static_vs_evolving_256f/evolving/ratchet_seed_step
+                        time:   [261.66 ns 271.52 ns 283.78 ns]
+Found 5 outliers among 50 measurements (10.00%)
+  2 (4.00%) high mild
+  3 (6.00%) high severe
+
+Benchmarking static_vs_evolving_256s/static/sign
+Benchmarking static_vs_evolving_256s/static/sign: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256s/static/sign: Collecting 10 samples in estimated 25.979 s (30 iterations)
+Benchmarking static_vs_evolving_256s/static/sign: Analyzing
+static_vs_evolving_256s/static/sign
+                        time:   [878.18 ms 916.55 ms 963.39 ms]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+Benchmarking static_vs_evolving_256s/evolving/evolve
+Benchmarking static_vs_evolving_256s/evolving/evolve: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256s/evolving/evolve: Collecting 10 samples in estimated 20.937 s (120 iterations)
+Benchmarking static_vs_evolving_256s/evolving/evolve: Analyzing
+static_vs_evolving_256s/evolving/evolve
+                        time:   [78.793 ms 84.164 ms 89.849 ms]
+Benchmarking static_vs_evolving_256s/evolving/prepare_evolve
+Benchmarking static_vs_evolving_256s/evolving/prepare_evolve: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256s/evolving/prepare_evolve: Collecting 10 samples in estimated 20.444 s (210 iterations)
+Benchmarking static_vs_evolving_256s/evolving/prepare_evolve: Analyzing
+static_vs_evolving_256s/evolving/prepare_evolve
+                        time:   [87.982 ms 91.945 ms 95.174 ms]
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) low mild
+Benchmarking static_vs_evolving_256s/static/verify
+Benchmarking static_vs_evolving_256s/static/verify: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256s/static/verify: Collecting 50 samples in estimated 3.9085 s (2550 iterations)
+Benchmarking static_vs_evolving_256s/static/verify: Analyzing
+static_vs_evolving_256s/static/verify
+                        time:   [1.3481 ms 1.3824 ms 1.4208 ms]
+Found 7 outliers among 50 measurements (14.00%)
+  1 (2.00%) high mild
+  6 (12.00%) high severe
+Benchmarking static_vs_evolving_256s/evolving/ratchet_seed_step
+Benchmarking static_vs_evolving_256s/evolving/ratchet_seed_step: Warming up for 1.0000 s
+Benchmarking static_vs_evolving_256s/evolving/ratchet_seed_step: Collecting 50 samples in estimated 3.0002 s (11M iterations)
+Benchmarking static_vs_evolving_256s/evolving/ratchet_seed_step: Analyzing
+static_vs_evolving_256s/evolving/ratchet_seed_step
+                        time:   [261.04 ns 268.58 ns 278.16 ns]
+Found 4 outliers among 50 measurements (8.00%)
+  3 (6.00%) high mild
+  1 (2.00%) high severe
+
+Benchmarking threshold_3of5_256f/sign_3_parallel
+Benchmarking threshold_3of5_256f/sign_3_parallel: Warming up for 1.0000 s
+Benchmarking threshold_3of5_256f/sign_3_parallel: Collecting 20 samples in estimated 8.2423 s (80 iterations)
+Benchmarking threshold_3of5_256f/sign_3_parallel: Analyzing
+threshold_3of5_256f/sign_3_parallel
+                        time:   [108.63 ms 114.04 ms 119.33 ms]
+Benchmarking threshold_3of5_256f/verify_sequential
+Benchmarking threshold_3of5_256f/verify_sequential: Warming up for 1.0000 s
+Benchmarking threshold_3of5_256f/verify_sequential: Collecting 50 samples in estimated 4.1677 s (450 iterations)
+Benchmarking threshold_3of5_256f/verify_sequential: Analyzing
+threshold_3of5_256f/verify_sequential
+                        time:   [8.6205 ms 9.0245 ms 9.4435 ms]
+Benchmarking threshold_3of5_256f/verify_parallel
+Benchmarking threshold_3of5_256f/verify_parallel: Warming up for 1.0000 s
+
+Warning: Unable to complete 50 samples in 4.0s. You may wish to increase target time to 4.7s, enable flat sampling, or reduce sample count to 30.
+Benchmarking threshold_3of5_256f/verify_parallel: Collecting 50 samples in estimated 4.6733 s (1275 iterations)
+Benchmarking threshold_3of5_256f/verify_parallel: Analyzing
+threshold_3of5_256f/verify_parallel
+                        time:   [3.3594 ms 3.5006 ms 3.6391 ms]
+
+
+real	2m26.078s
+user	0m0.000s
+sys	0m0.000s
