@@ -1,0 +1,358 @@
+{
+  "metadata": {
+    "build": "release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "command": "qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline",
+    "disclaimer": "Experimental research software. Not audited. Not production-certified.",
+    "finished_utc": "2026-12-06T10:23:56.534Z",
+    "git": "c4895b3a84e5e5c3391718a86ea3e48657704d28",
+    "kind": "all",
+    "label": "simulated operational attack (classical simulation; no quantum cryptanalysis performed)",
+    "machine": "13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro",
+    "overrides": [
+      "bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f",
+      "report.out_dir=results"
+    ],
+    "run_id": "2026-12-06-baseline",
+    "scenario_file": "scenarios/baseline.toml",
+    "see": "results.json (full metadata) and config.toml (effective configuration) in the run directory",
+    "started_utc": "2026-12-06T10:21:16.080Z",
+    "tool": "qstate-eval 0.1.0"
+  },
+  "table": {
+    "columns": [
+      "variant",
+      "k",
+      "run",
+      "seed",
+      "epochs_without_liveness",
+      "refreshes_completed",
+      "refreshes_skipped",
+      "secret_recovered"
+    ],
+    "derived_from": [],
+    "description": "Simulated adversary with the crash capability (and, in the last variant, also reading state).",
+    "name": "crash_sim_runs",
+    "rows": [
+      [
+        "crash only",
+        2,
+        0,
+        1,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        1,
+        2,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        2,
+        3,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        3,
+        4,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        4,
+        5,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        5,
+        6,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        6,
+        7,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        7,
+        8,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        8,
+        9,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        9,
+        10,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        10,
+        11,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        11,
+        12,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        12,
+        13,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        13,
+        14,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        14,
+        15,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        2,
+        15,
+        16,
+        0,
+        39,
+        0,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        0,
+        1,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        1,
+        2,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        2,
+        3,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        3,
+        4,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        4,
+        5,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        5,
+        6,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        6,
+        7,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        7,
+        8,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        8,
+        9,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        9,
+        10,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        10,
+        11,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        11,
+        12,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        12,
+        13,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        13,
+        14,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        14,
+        15,
+        40,
+        0,
+        39,
+        false
+      ],
+      [
+        "crash only",
+        3,
+        15,
+        16,
+        40,
+        0,
+        39,
+        false
+      ]
+    ]
+  }
+}

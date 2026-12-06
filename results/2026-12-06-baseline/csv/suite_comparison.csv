@@ -1,0 +1,17 @@
+# qstate-eval table suite_comparison: Per suite: encoded sizes of the objects produced in the run and median latencies (ms) from sign_verify_samples.
+# rows: derived from sign_verify_samples
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+suite,nist_category,public_key_bytes,signature_bytes,sign_p50_ms,verify_p50_ms,evolve_p50_ms,pk_decode_expand_p50_ms,evolving_sign_p50_ms,evolving_verify_p50_ms,sign_ops_per_s_one_thread,verify_ops_per_s_one_thread
+mldsa87+slh-shake-256f,5,2658,54485,87.639,2.401,4.4712,0.1421,87.3355,2.3874,11.032797008108457,401.2021621586924
+mldsa44,2,1314,2422,0.3725,0.067,0.1228,0.0406,0.3776,0.0671,2092.9784758093547,14606.003067260635
+mldsa65,3,1954,3311,0.7726,0.101,0.2053,0.0695,0.5728,0.1014,1018.3247539472815,9357.3380244788
+mldsa87,5,2594,4629,0.7856,0.1523,0.3045,0.1154,0.8068,0.153,931.8353148811302,6235.774639104541
+slh-shake-128f,1,34,17090,25.501,1.5071,1.0733,0.0021,25.6617,1.5055,37.52316210989138,619.6132374172041
+slh-shake-256f,5,66,49858,88.0351,2.2738,4.1834,0.0024,87.307,2.2692,10.278681259584552,378.21840221635983
+mldsa65+slh-shake-128f,1,1986,20399,26.4842,1.6245,1.2938,0.076,26.6628,1.6299,35.995328238338594,587.2428536949027

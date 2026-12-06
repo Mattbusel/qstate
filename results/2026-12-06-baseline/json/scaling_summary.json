@@ -1,0 +1,155 @@
+{
+  "metadata": {
+    "build": "release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "command": "qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline",
+    "disclaimer": "Experimental research software. Not audited. Not production-certified.",
+    "finished_utc": "2026-12-06T10:23:56.534Z",
+    "git": "c4895b3a84e5e5c3391718a86ea3e48657704d28",
+    "kind": "all",
+    "machine": "13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro",
+    "overrides": [
+      "bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f",
+      "report.out_dir=results"
+    ],
+    "run_id": "2026-12-06-baseline",
+    "scenario_file": "scenarios/baseline.toml",
+    "see": "results.json (full metadata) and config.toml (effective configuration) in the run directory",
+    "started_utc": "2026-12-06T10:21:16.080Z",
+    "tool": "qstate-eval 0.1.0"
+  },
+  "table": {
+    "columns": [
+      "op",
+      "suite",
+      "threads",
+      "reps",
+      "batch",
+      "median_ops_per_s",
+      "speedup",
+      "efficiency",
+      "baseline_threads",
+      "wall_p50_ms",
+      "wall_max_ms",
+      "cores_busy"
+    ],
+    "derived_from": [
+      "scaling_samples"
+    ],
+    "description": "Per operation and thread count, from scaling_samples: median throughput, speedup and parallel efficiency relative to the smallest thread count, batch wall-time order statistics (ms), and cores kept busy.",
+    "name": "scaling_summary",
+    "rows": [
+      [
+        "sign",
+        "mldsa87+slh-shake-256f",
+        1,
+        3,
+        32,
+        11.22279113200296,
+        1.0,
+        1.0,
+        1,
+        2851.3406,
+        2855.432,
+        0.9867265618022923
+      ],
+      [
+        "sign",
+        "mldsa87+slh-shake-256f",
+        2,
+        3,
+        32,
+        21.91442199068418,
+        1.9526712858615818,
+        0.9763356429307909,
+        1,
+        1460.2256,
+        1488.6761,
+        1.9716238062648934
+      ],
+      [
+        "sign",
+        "mldsa87+slh-shake-256f",
+        4,
+        3,
+        32,
+        42.499191519286335,
+        3.78686469519115,
+        0.9467161737977875,
+        1,
+        752.9555,
+        785.8067,
+        3.896376286788019
+      ],
+      [
+        "sign",
+        "mldsa87+slh-shake-256f",
+        8,
+        3,
+        32,
+        62.61962549941597,
+        5.5796837669775,
+        0.6974604708721875,
+        1,
+        511.0219,
+        511.749,
+        7.457021334619984
+      ],
+      [
+        "verify",
+        "mldsa87+slh-shake-256f",
+        1,
+        3,
+        32,
+        405.06482936011145,
+        1.0,
+        1.0,
+        1,
+        78.9997,
+        79.0316,
+        null
+      ],
+      [
+        "verify",
+        "mldsa87+slh-shake-256f",
+        2,
+        3,
+        32,
+        821.0370210724283,
+        2.026927448550485,
+        1.0134637242752425,
+        1,
+        38.9751,
+        40.0886,
+        null
+      ],
+      [
+        "verify",
+        "mldsa87+slh-shake-256f",
+        4,
+        3,
+        32,
+        1600.1600160016003,
+        3.950380038003801,
+        0.9875950095009502,
+        1,
+        19.998,
+        20.1138,
+        null
+      ],
+      [
+        "verify",
+        "mldsa87+slh-shake-256f",
+        8,
+        3,
+        32,
+        2314.2958393300114,
+        5.713396156822473,
+        0.7141745196028091,
+        1,
+        13.8271,
+        15.6032,
+        null
+      ]
+    ]
+  }
+}

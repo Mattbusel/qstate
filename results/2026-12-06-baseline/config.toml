@@ -1,0 +1,59 @@
+# Effective configuration of qstate-eval run 2026-12-06-baseline (all), 2026-12-06T10:21:16.080Z.
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28
+# Re-run with: cargo run --release -p qstate-eval -- all --config <this file>
+# Experimental research software. Not audited. Not production-certified.
+
+[network]
+nodes = 5
+threshold = 3
+suite = "mldsa87+slh-shake-256f"
+refresh_interval_ms = 1000
+rotation_every_refreshes = 10
+worker_threads = 4
+memory_limit_mb = 0
+ratchet = "fresh-entropy"
+sign_fanout = "all"
+
+[network.latency]
+mean_ms = 0.0
+jitter_ms = 0.0
+loss = 0.0
+max_attempts = 8
+retry_timeout_ms = 50
+
+[workload]
+tx_count = 200
+rate_per_s = 0
+payload_bytes = 256
+file = ""
+
+[adversary]
+strategy = "adaptive-greedy"
+nodes_per_epoch = 1
+compromise_every_epochs = 1
+capabilities = ["read-shares", "read-seed"]
+epochs = 40
+runs = 16
+seed = 1
+targets = []
+window_stride = 0
+retained_stale_epochs = 0
+max_reconstructions = 20000
+refresh_sweep_ms = []
+
+[bench]
+iterations = 100
+warmup = 10
+threads = [1, 2, 4, 8]
+compare_suites = ["mldsa44", "mldsa65", "mldsa87", "slh-shake-128f", "slh-shake-256f", "mldsa65+slh-shake-128f"]
+refresh_nodes = []
+scaling_batch = 32
+scaling_reps = 3
+network_rounds = 20
+rotations = 3
+cpu_window_ms = 1000
+
+[report]
+formats = ["json", "csv", "md", "html"]
+out_dir = "results"

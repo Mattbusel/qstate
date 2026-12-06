@@ -1,0 +1,75 @@
+{
+  "metadata": {
+    "build": "release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "command": "qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline",
+    "disclaimer": "Experimental research software. Not audited. Not production-certified.",
+    "finished_utc": "2026-12-06T10:23:56.534Z",
+    "git": "c4895b3a84e5e5c3391718a86ea3e48657704d28",
+    "kind": "all",
+    "machine": "13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro",
+    "overrides": [
+      "bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f",
+      "report.out_dir=results"
+    ],
+    "run_id": "2026-12-06-baseline",
+    "scenario_file": "scenarios/baseline.toml",
+    "see": "results.json (full metadata) and config.toml (effective configuration) in the run directory",
+    "started_utc": "2026-12-06T10:21:16.080Z",
+    "tool": "qstate-eval 0.1.0"
+  },
+  "table": {
+    "columns": [
+      "n",
+      "t",
+      "timed_rounds",
+      "cpu_loop_rounds",
+      "cpu_loop_wall_ms",
+      "cpu_loop_cpu_ms"
+    ],
+    "derived_from": [],
+    "description": "One row per committee size: timed rounds (in refresh_samples), then a separate untimed loop of whole rounds for CPU time: its rounds, wall time and process CPU time (ms).",
+    "name": "refresh_runs",
+    "rows": [
+      [
+        3,
+        2,
+        100,
+        47407,
+        1000.0004,
+        3969.0
+      ],
+      [
+        5,
+        3,
+        100,
+        15921,
+        1000.0377000000001,
+        3891.0
+      ],
+      [
+        9,
+        6,
+        100,
+        4672,
+        1000.1317,
+        3953.0
+      ],
+      [
+        17,
+        11,
+        100,
+        951,
+        1000.1370999999999,
+        3188.0
+      ],
+      [
+        33,
+        20,
+        100,
+        190,
+        1004.8938999999999,
+        3266.0
+      ]
+    ]
+  }
+}

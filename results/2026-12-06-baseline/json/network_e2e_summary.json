@@ -1,0 +1,71 @@
+{
+  "metadata": {
+    "build": "release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "command": "qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline",
+    "disclaimer": "Experimental research software. Not audited. Not production-certified.",
+    "finished_utc": "2026-12-06T10:23:56.534Z",
+    "git": "c4895b3a84e5e5c3391718a86ea3e48657704d28",
+    "kind": "all",
+    "machine": "13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro",
+    "overrides": [
+      "bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f",
+      "report.out_dir=results"
+    ],
+    "run_id": "2026-12-06-baseline",
+    "scenario_file": "scenarios/baseline.toml",
+    "see": "results.json (full metadata) and config.toml (effective configuration) in the run directory",
+    "started_utc": "2026-12-06T10:21:16.080Z",
+    "tool": "qstate-eval 0.1.0"
+  },
+  "table": {
+    "columns": [
+      "n",
+      "t",
+      "submitted",
+      "authorized",
+      "rejected",
+      "failed",
+      "wall_s",
+      "authorized_per_s",
+      "tx_latency_p50_ms",
+      "tx_latency_p95_ms",
+      "tx_latency_p99_ms",
+      "tx_latency_max_ms",
+      "tx_bytes_total",
+      "bytes_per_tx_node_counters",
+      "cpu_ms_per_authorized_tx",
+      "cores_busy",
+      "refreshes_during_run",
+      "rotations_during_run"
+    ],
+    "derived_from": [
+      "network_e2e_runs",
+      "network_e2e_traffic",
+      "network_e2e_samples"
+    ],
+    "description": "From network_e2e_runs, network_e2e_traffic and network_e2e_samples: workload outcome, throughput, tail latency, bytes per transaction, and process CPU over the whole workload (refreshes and rotations that ran meanwhile included) per authorized transaction.",
+    "name": "network_e2e_summary",
+    "rows": [
+      [
+        5,
+        3,
+        200,
+        200,
+        0,
+        0,
+        27.1780701,
+        7.358874241773333,
+        128.651,
+        184.428,
+        229.602,
+        244.509,
+        66108452,
+        330542.26,
+        515.7,
+        3.7949714464825077,
+        27,
+        2
+      ]
+    ]
+  }
+}

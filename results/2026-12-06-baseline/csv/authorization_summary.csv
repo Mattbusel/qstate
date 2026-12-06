@@ -1,0 +1,16 @@
+# qstate-eval table authorization_summary: Per scheme and operation: latency order statistics (ms) of authorization_samples; tx_per_s_sequential = 1000 / mean total.
+# rows: derived from authorization_samples
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+scheme,n,t,op,count,mean_ms,p50_ms,p95_ms,p99_ms,max_ms,min_ms,tx_per_s_sequential,signed_tx_bytes
+static-single-key,1,1,sign,100,89.60958500000001,86.2736,108.4916,118.1876,124.5257,83.4635,,54822
+static-single-key,1,1,ledger_apply,100,2.568371000000001,2.3972,4.192,4.321,4.3476,2.2629,,54822
+static-single-key,1,1,total,100,92.17795600000001,88.7593,112.7572,122.5086,126.8562,85.8839,10.848580760458606,54822
+qstate-threshold,5,3,sign,100,97.11520399999999,90.9431,131.1292,144.589,149.9688,84.852,,163802
+qstate-threshold,5,3,ledger_apply,100,2.848811,2.4887,4.4394,4.5806,5.22,2.3704,,163802
+qstate-threshold,5,3,total,100,99.96401500000002,93.4918,133.6099,147.6046,154.4163,87.2809,10.003599795386368,163802

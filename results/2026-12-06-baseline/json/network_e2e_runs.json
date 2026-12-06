@@ -1,0 +1,75 @@
+{
+  "metadata": {
+    "build": "release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "command": "qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline",
+    "disclaimer": "Experimental research software. Not audited. Not production-certified.",
+    "finished_utc": "2026-12-06T10:23:56.534Z",
+    "git": "c4895b3a84e5e5c3391718a86ea3e48657704d28",
+    "kind": "all",
+    "machine": "13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro",
+    "overrides": [
+      "bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f",
+      "report.out_dir=results"
+    ],
+    "run_id": "2026-12-06-baseline",
+    "scenario_file": "scenarios/baseline.toml",
+    "see": "results.json (full metadata) and config.toml (effective configuration) in the run directory",
+    "started_utc": "2026-12-06T10:21:16.080Z",
+    "tool": "qstate-eval 0.1.0"
+  },
+  "table": {
+    "columns": [
+      "phase",
+      "n",
+      "t",
+      "suite",
+      "latency_mean_ms",
+      "latency_jitter_ms",
+      "loss",
+      "refresh_interval_ms",
+      "rotation_every_refreshes",
+      "setup_wall_ms",
+      "wall_ms",
+      "cpu_ms",
+      "operations",
+      "authorized",
+      "rejected",
+      "failed",
+      "refreshes",
+      "rotations",
+      "rotations_deferred",
+      "node_bytes_per_tx",
+      "node_bytes_per_refresh",
+      "node_bytes_per_rotation_excl_tx"
+    ],
+    "derived_from": [],
+    "description": "One row per measured lab phase: shape and injected network conditions, lab setup time, measured wall and process CPU time (ms), operations run, transaction outcomes, refreshes and rotations during the phase, and the byte figures the lab coordinator reports from its own counters.",
+    "name": "network_e2e_runs",
+    "rows": [
+      [
+        "e2e",
+        5,
+        3,
+        "mldsa87+slh-shake-256f",
+        0.0,
+        0.0,
+        0.0,
+        1000,
+        10,
+        23.7513,
+        27178.0701,
+        103140.0,
+        200,
+        200,
+        0,
+        0,
+        27,
+        2,
+        0,
+        330542.26,
+        17129.62962962963,
+        622996.5
+      ]
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+# qstate-eval table network_refresh_traffic: Per phase and message kind: messages, JSON body bytes on the wire (request, response; headers excluded), send attempts, simulated drops and failures (deltas over the phase).
+# rows: as recorded (raw)
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+phase,kind,category,messages,request_bytes,response_bytes,attempts,dropped,failed
+refresh-n3,refresh-commit,refresh,7263,559863,2328173,7263,0,0
+refresh-n3,refresh-contrib,refresh,14526,6050700,159786,14526,0,0
+refresh-n3,refresh-deal,refresh,7263,559863,116301,7263,0,0
+refresh-n3,refresh-validate,refresh,7263,559863,79893,7263,0,0
+refresh-n3,stats,control,3,0,1718,3,0,0
+refresh-n5,refresh-commit,refresh,6495,521505,3277173,6495,0,0
+refresh-n5,refresh-contrib,refresh,25980,17046720,285780,25980,0,0
+refresh-n5,refresh-deal,refresh,6495,521505,109211,6495,0,0
+refresh-n5,refresh-validate,refresh,6495,521505,71445,6495,0,0
+refresh-n5,stats,control,5,0,2855,5,0,0
+rotation-n5,custody-deal,custody,30,2220,330,30,0,0
+rotation-n5,custody-finalize,custody,30,2220,15150,30,0,0
+rotation-n5,custody-share,custody,120,16440,1320,120,0,0
+rotation-n5,rotate-commit,rotation,30,799440,3188,30,0,0
+rotation-n5,rotate-prepare,rotation,30,1020,165900,30,0,0
+rotation-n5,rotate-sign,rotation,18,806220,1962145,30,0,0
+rotation-n5,stats,control,5,0,2875,5,0,0
+refresh-n9,refresh-commit,refresh,4068,356022,3550396,4068,0,0
+refresh-n9,refresh-contrib,refresh,32544,36962208,357984,32544,0,0
+refresh-n9,refresh-deal,refresh,4068,356022,69291,4068,0,0
+refresh-n9,refresh-validate,refresh,4068,356022,44748,4068,0,0
+refresh-n9,stats,control,9,0,5152,9,0,0
+refresh-n17,refresh-commit,refresh,1921,211446,3104470,1921,0,0
+refresh-n17,refresh-contrib,refresh,30736,64653632,338096,30736,0,0
+refresh-n17,refresh-deal,refresh,1921,211446,34475,1921,0,0
+refresh-n17,refresh-validate,refresh,1921,211446,21131,1921,0,0
+refresh-n17,stats,control,17,0,9795,17,0,0
+refresh-n33,refresh-commit,refresh,759,119295,2356391,759,0,0
+refresh-n33,refresh-contrib,refresh,24288,98107392,267168,24288,0,0
+refresh-n33,refresh-deal,refresh,759,119295,13731,759,0,0
+refresh-n33,refresh-validate,refresh,759,119295,8349,759,0,0
+refresh-n33,stats,control,33,0,18979,33,0,0

@@ -1,0 +1,43 @@
+# qstate-eval table memory_snapshot_sim: Simulated erasure failure (nodes keep stale shares) against a sliding-window adversary, with and without the memory-snapshot capability.
+# label: simulated operational attack (classical simulation; no quantum cryptanalysis performed)
+# rows: as recorded (raw)
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+capabilities,k,retained_stale_epochs,run,seed,secret_recovered,recovered_at_epoch
+read-shares+read-seed+memory-snapshot,2,1,0,1,true,1
+read-shares+read-seed+memory-snapshot,2,1,1,2,true,1
+read-shares+read-seed+memory-snapshot,2,1,2,3,true,1
+read-shares+read-seed+memory-snapshot,2,1,3,4,true,1
+read-shares+read-seed+memory-snapshot,2,1,4,5,true,1
+read-shares+read-seed+memory-snapshot,2,1,5,6,true,1
+read-shares+read-seed+memory-snapshot,2,1,6,7,true,1
+read-shares+read-seed+memory-snapshot,2,1,7,8,true,1
+read-shares+read-seed+memory-snapshot,2,1,8,9,true,1
+read-shares+read-seed+memory-snapshot,2,1,9,10,true,1
+read-shares+read-seed+memory-snapshot,2,1,10,11,true,1
+read-shares+read-seed+memory-snapshot,2,1,11,12,true,1
+read-shares+read-seed+memory-snapshot,2,1,12,13,true,1
+read-shares+read-seed+memory-snapshot,2,1,13,14,true,1
+read-shares+read-seed+memory-snapshot,2,1,14,15,true,1
+read-shares+read-seed+memory-snapshot,2,1,15,16,true,1
+read-shares+read-seed,2,1,0,1,false,
+read-shares+read-seed,2,1,1,2,false,
+read-shares+read-seed,2,1,2,3,false,
+read-shares+read-seed,2,1,3,4,false,
+read-shares+read-seed,2,1,4,5,false,
+read-shares+read-seed,2,1,5,6,false,
+read-shares+read-seed,2,1,6,7,false,
+read-shares+read-seed,2,1,7,8,false,
+read-shares+read-seed,2,1,8,9,false,
+read-shares+read-seed,2,1,9,10,false,
+read-shares+read-seed,2,1,10,11,false,
+read-shares+read-seed,2,1,11,12,false,
+read-shares+read-seed,2,1,12,13,false,
+read-shares+read-seed,2,1,13,14,false,
+read-shares+read-seed,2,1,14,15,false,
+read-shares+read-seed,2,1,15,16,false,

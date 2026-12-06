@@ -1,0 +1,19 @@
+# qstate-eval table network_e2e_latency_summary: Per phase and series: order statistics (nearest rank, ms) of network_e2e_samples.
+# rows: derived from network_e2e_samples
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+phase,series,count,mean_ms,p50_ms,p95_ms,p99_ms,max_ms,min_ms
+e2e,auth_verify,606,2.8412673267326727,2.442,4.374,4.551,5.422,2.267
+e2e,custody_deal,3,1.2743333333333335,0.904,2.111,2.111,2.111,0.808
+e2e,keygen,5,6.019,6.134,7.727,7.727,7.727,4.914
+e2e,ledger_apply,200,3.0121650000000013,2.602,4.44,4.559,4.576,2.397
+e2e,node_sign,606,99.07425907590762,93.766,131.066,146.418,150.227,82.814
+e2e,refresh_node_compute,27,0.03829629629629631,0.039,0.045,0.069,0.069,0.023
+e2e,refresh_round,27,3.140814814814815,1.759,17.448,18.328,18.328,1.208
+e2e,rotation,2,208.87400000000002,189.377,228.371,228.371,228.371,189.377
+e2e,tx_latency,200,133.67718000000002,128.651,184.428,229.602,244.509,96.826

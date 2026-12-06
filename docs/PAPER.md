@@ -465,8 +465,8 @@ measurements the sections above lack: the security checks run against the config
 over HTTP. Everything in this subsection is from one run, `results/2026-12-06-baseline` (`report.md`, with every raw
 and derived table under `csv/` and `json/`): `qstate-eval all --config scenarios/baseline.toml --set
 bench.compare_suites=...`, 3-of-5, ML-DSA-87 + SLH-DSA-SHAKE-256f, custody refresh every 1000 ms, key-set rotation
-every 10 refreshes, 4 worker threads, adversary seed 1, on the machine of section 6.1, 168.9 s, from commit `92e083f`
-with uncommitted changes (recorded in the run metadata). Adversary results are a simulated operational attack
+every 10 refreshes, 4 worker threads, adversary seed 1, on the machine of section 6.1, 160.5 s, from commit `c4895b3`
+with a clean tree (recorded in the run metadata). Adversary results are a simulated operational attack
 (classical simulation; no quantum cryptanalysis performed).
 
 **Security checks** (5 PASS, 0 FAIL, 6 BOUNDARY). The NIST ACVP vectors pass (864 cases, 0 failed). Against an adaptive
@@ -487,30 +487,30 @@ of past buffers is not observable from safe Rust, and a shifting dealer passes e
 
 | operation | static | evolving / 3-of-5 |
 |---|---|---|
-| hybrid sign | 99.00 ms | 104.3 ms (evolving key) |
-| hybrid verify | 2.456 ms | 2.428 ms (evolving key) |
-| key evolution per node and rotation | n/a | 4.570 ms |
-| transaction through `Ledger::apply`, total | 88.90 ms, 53.5 KiB signed | 101.6 ms, 160.0 KiB signed (3-of-5; signatures produced in parallel) |
+| hybrid sign | 87.64 ms | 87.34 ms (evolving key) |
+| hybrid verify | 2.401 ms | 2.387 ms (evolving key) |
+| key evolution per node and rotation | n/a | 4.471 ms |
+| transaction through `Ledger::apply`, total | 88.76 ms, 53.5 KiB signed | 93.49 ms, 160.0 KiB signed (3-of-5; signatures produced in parallel) |
 
 The harness measures with its own loop rather than criterion, so its medians are not interchangeable with Table 2.
-Multicore scaling of the same suite, batches of 32: signing 11.8 operations per second on one thread and 6.84x on 8
-threads; verification 419.7 per second and 6.47x on 8 threads (section `scaling`).
+Multicore scaling of the same suite, batches of 32: signing 11.2 operations per second on one thread and 5.58x on 8
+threads; verification 405.1 per second and 5.71x on 8 threads (section `scaling`).
 
 *Table 5. Lab network on one machine, localhost HTTP, no injected latency (source: same run, sections `network-e2e` and
 `network-refresh`).*
 
 | measurement | result |
 |---|---|
-| 200 synthetic transactions, end to end | 200 authorized in 24.0 s (8.34 per second); p50 114.9 ms, p95 149.2 ms, p99 158.1 ms, max 161.2 ms; 322.8 KiB on the wire per transaction (JSON bodies, every alive node asked to sign) |
-| refresh round, n = 5 / n = 33 | p50 0.681 ms, 16.8 KiB, 35 messages / p50 44.26 ms, 4.19 MiB, 1155 messages |
-| key-set rotation, n = 5 (including the custody re-deal) | p50 179.7 ms, 614.5 KiB, 481.7 ms of process CPU |
+| 200 synthetic transactions, end to end | 200 authorized in 27.2 s (7.36 per second); p50 128.7 ms, p95 184.4 ms, p99 229.6 ms, max 244.5 ms; 322.8 KiB on the wire per transaction (JSON bodies, every alive node asked to sign) |
+| refresh round, n = 5 / n = 33 | p50 0.729 ms, 16.8 KiB, 35 messages / p50 42.56 ms, 4.19 MiB, 1155 messages |
+| key-set rotation, n = 5 (including the custody re-deal) | p50 182.7 ms, 614.5 KiB, 453.2 ms of process CPU |
 
 **Tradeoff.** Combining the simulator with these unit costs (section `tradeoff`, 16 runs per interval): refreshing every
-250 ms with rotation every 10 refreshes leaves signing capability 10% of the time at 728.059 CPU-seconds and 1100.54 MiB
-of protocol traffic per hour; every 1000 ms, 80% at 182.015 CPU-seconds and 275.13 MiB per hour; every 4000 ms the
+250 ms with rotation every 10 refreshes leaves signing capability 10% of the time at 685.816 CPU-seconds and 1100.50 MiB
+of protocol traffic per hour; every 1000 ms, 80% at 171.454 CPU-seconds and 275.12 MiB per hour; every 4000 ms the
 custody secret also falls (16 of 16 runs) and signing reaches 95% (censored at the 40 s horizon). The signing exposure
-falls with the interval here only because rotation is tied to refreshes; the cost is dominated by rotations (481.7 ms
-of CPU each) rather than refresh rounds (2.393 ms each).
+falls with the interval here only because rotation is tied to refreshes; the cost is dominated by rotations (453.2 ms
+of CPU each) rather than refresh rounds (2.309 ms each).
 
 These are single-run readings from one shared desktop over localhost; they measure protocol and serialization cost, not
 a wide-area deployment.

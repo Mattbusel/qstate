@@ -1,0 +1,20 @@
+# qstate-eval table equivocation_steps: Conflicting transactions for the same nonce, signed by an equivocating member and by colluding members.
+# label: simulated operational attack (classical simulation; no quantum cryptanalysis performed)
+# rows: as recorded (raw)
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+step,attack,expected,observed,as_expected
+1,member 0 signs two conflicting transfers for nonce 0 (both signatures individually valid),true,true,true
+2,conflicting transfer B with only the equivocator's signature,Unauthorized(ThresholdNotMet),Unauthorized(ThresholdNotMet),true
+3,transfer A with t signatures,applied,applied,true
+4,transfer B after A,BadNonce,BadNonce,true
+5,t colluding members: conflicting A' valid before ordering,valid,valid,true
+6,t colluding members: conflicting B' valid before ordering,valid,valid,true
+7,apply B' first,applied,applied,true
+8,apply A' second (double spend attempt),BadNonce,BadNonce,true
+9,"payee balance after both pairs (1 + 998, nothing applied twice)",999,999,true

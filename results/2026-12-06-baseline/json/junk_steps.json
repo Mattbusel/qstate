@@ -1,0 +1,98 @@
+{
+  "metadata": {
+    "build": "release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "command": "qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline",
+    "disclaimer": "Experimental research software. Not audited. Not production-certified.",
+    "finished_utc": "2026-12-06T10:23:56.534Z",
+    "git": "c4895b3a84e5e5c3391718a86ea3e48657704d28",
+    "kind": "all",
+    "label": "simulated operational attack (classical simulation; no quantum cryptanalysis performed)",
+    "machine": "13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro",
+    "overrides": [
+      "bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f",
+      "report.out_dir=results"
+    ],
+    "run_id": "2026-12-06-baseline",
+    "scenario_file": "scenarios/baseline.toml",
+    "see": "results.json (full metadata) and config.toml (effective configuration) in the run directory",
+    "started_utc": "2026-12-06T10:21:16.080Z",
+    "tool": "qstate-eval 0.1.0"
+  },
+  "table": {
+    "columns": [
+      "step",
+      "attack",
+      "expected",
+      "observed",
+      "as_expected"
+    ],
+    "derived_from": [],
+    "description": "Malformed or wrong authorizations attached to a transaction.",
+    "name": "junk_steps",
+    "rows": [
+      [
+        1,
+        "valid transaction plus one junk authorization (real member key, wrong message)",
+        "Unauthorized(Policy)",
+        "Unauthorized(Policy)",
+        true
+      ],
+      [
+        2,
+        "junk variant keeps the txid",
+        "true",
+        "true",
+        true
+      ],
+      [
+        3,
+        "junk variant gets a different wtxid",
+        "true",
+        "true",
+        true
+      ],
+      [
+        4,
+        "honest variant still applies after the junk variant was rejected",
+        "applied",
+        "applied",
+        true
+      ],
+      [
+        5,
+        "t authorizations, all over the wrong message",
+        "Unauthorized(Policy)",
+        "Unauthorized(Policy)",
+        true
+      ],
+      [
+        6,
+        "signer index outside the key set",
+        "Unauthorized(Policy)",
+        "Unauthorized(Policy)",
+        true
+      ],
+      [
+        7,
+        "the same member's authorization counted twice",
+        "Unauthorized(Policy)",
+        "Unauthorized(Policy)",
+        true
+      ],
+      [
+        8,
+        "a member's signature presented under another member's index",
+        "Unauthorized(Policy)",
+        "Unauthorized(Policy)",
+        true
+      ],
+      [
+        9,
+        "positive control: the honest authorizations",
+        "applied",
+        "applied",
+        true
+      ]
+    ]
+  }
+}

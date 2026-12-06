@@ -1,0 +1,108 @@
+{
+  "metadata": {
+    "build": "release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "command": "qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline",
+    "disclaimer": "Experimental research software. Not audited. Not production-certified.",
+    "finished_utc": "2026-12-06T10:23:56.534Z",
+    "git": "c4895b3a84e5e5c3391718a86ea3e48657704d28",
+    "kind": "all",
+    "machine": "13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro",
+    "overrides": [
+      "bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f",
+      "report.out_dir=results"
+    ],
+    "run_id": "2026-12-06-baseline",
+    "scenario_file": "scenarios/baseline.toml",
+    "see": "results.json (full metadata) and config.toml (effective configuration) in the run directory",
+    "started_utc": "2026-12-06T10:21:16.080Z",
+    "tool": "qstate-eval 0.1.0"
+  },
+  "table": {
+    "columns": [
+      "n",
+      "t",
+      "count",
+      "mean_ms",
+      "p50_ms",
+      "p95_ms",
+      "p99_ms",
+      "max_ms",
+      "min_ms",
+      "cpu_ms_per_round",
+      "cores_busy"
+    ],
+    "derived_from": [
+      "refresh_samples",
+      "refresh_runs"
+    ],
+    "description": "Per committee size: round latency order statistics (ms) from refresh_samples; CPU per round and cores busy from the untimed loop in refresh_runs.",
+    "name": "refresh_summary",
+    "rows": [
+      [
+        3,
+        2,
+        100,
+        0.025973000000000003,
+        0.0256,
+        0.0295,
+        0.0352,
+        0.0405,
+        0.0223,
+        0.08372181323433248,
+        3.968998412400635
+      ],
+      [
+        5,
+        3,
+        100,
+        0.06004699999999999,
+        0.056,
+        0.0699,
+        0.1576,
+        0.1588,
+        0.0517,
+        0.24439419634445073,
+        3.8908533148300304
+      ],
+      [
+        9,
+        6,
+        100,
+        0.21668300000000013,
+        0.2086,
+        0.2874,
+        0.3798,
+        0.5585,
+        0.1864,
+        0.8461044520547946,
+        3.9524794584553216
+      ],
+      [
+        17,
+        11,
+        100,
+        1.0277439999999998,
+        0.9442,
+        1.3186,
+        1.3938,
+        1.4606,
+        0.8907,
+        3.352260778128286,
+        3.187562985114741
+      ],
+      [
+        33,
+        20,
+        100,
+        5.08306,
+        4.9186,
+        6.1164,
+        6.4205,
+        7.2232,
+        4.6499,
+        17.189473684210526,
+        3.250094363195956
+      ]
+    ]
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "metadata": {
+    "build": "release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "command": "qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline",
+    "disclaimer": "Experimental research software. Not audited. Not production-certified.",
+    "finished_utc": "2026-12-06T10:23:56.534Z",
+    "git": "c4895b3a84e5e5c3391718a86ea3e48657704d28",
+    "kind": "all",
+    "label": "simulated operational attack (classical simulation; no quantum cryptanalysis performed)",
+    "machine": "13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro",
+    "overrides": [
+      "bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f",
+      "report.out_dir=results"
+    ],
+    "run_id": "2026-12-06-baseline",
+    "scenario_file": "scenarios/baseline.toml",
+    "see": "results.json (full metadata) and config.toml (effective configuration) in the run directory",
+    "started_utc": "2026-12-06T10:21:16.080Z",
+    "tool": "qstate-eval 0.1.0"
+  },
+  "table": {
+    "columns": [
+      "crashed",
+      "live",
+      "signing",
+      "signing_expected",
+      "seed_recovery",
+      "seed_recovery_expected",
+      "refresh",
+      "refresh_expected"
+    ],
+    "derived_from": [],
+    "description": "c of n nodes crashed at once (the last c): can the live nodes sign, recover the crashed node's seed from custody shares, and run a refresh?",
+    "name": "node_failures",
+    "rows": [
+      [
+        0,
+        5,
+        "applied",
+        "applied",
+        "n/a (nothing crashed)",
+        "n/a (nothing crashed)",
+        "ok",
+        "ok"
+      ],
+      [
+        1,
+        4,
+        "applied",
+        "applied",
+        "recovered (key matches)",
+        "recovered (key matches)",
+        "ok",
+        "ok"
+      ],
+      [
+        2,
+        3,
+        "applied",
+        "applied",
+        "recovered (key matches)",
+        "recovered (key matches)",
+        "ok",
+        "ok"
+      ],
+      [
+        3,
+        2,
+        "Unauthorized(ThresholdNotMet)",
+        "Unauthorized(ThresholdNotMet)",
+        "NotEnoughShares",
+        "NotEnoughShares",
+        "NotEnoughShares",
+        "NotEnoughShares"
+      ],
+      [
+        4,
+        1,
+        "Unauthorized(ThresholdNotMet)",
+        "Unauthorized(ThresholdNotMet)",
+        "NotEnoughShares",
+        "NotEnoughShares",
+        "NotEnoughShares",
+        "NotEnoughShares"
+      ],
+      [
+        5,
+        0,
+        "no live signer",
+        "no live signer",
+        "no live custodian",
+        "no live custodian",
+        "no live node",
+        "no live node"
+      ]
+    ]
+  }
+}

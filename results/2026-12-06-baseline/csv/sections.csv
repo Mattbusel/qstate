@@ -1,0 +1,17 @@
+# qstate-eval table sections: one row per measured section, with its process resource use
+# rows: as recorded (raw)
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+id,title,category,simulated_attack,label,summary,error,duration_ms,wall_ms,cpu_ms,cores_busy,rss_peak_sampled_bytes,heap_allocated_bytes,heap_live_peak_sampled_bytes
+sign-verify,Sign and verify latency: static key vs evolving key,bench,false,,Sign / verify latency for 7 suite(s) (100 measured iterations each); configured suite mldsa87+slh-shake-256f.,,57149.4,57137.2,56234.0,0.984,17534976,230842578,1887066
+authorization,Transaction authorization: static single key vs qstate t-of-n,bench,false,,"Static single-key vs qstate 3-of-5 transaction authorization through the real ledger, suite mldsa87+slh-shake-256f.",,21078.8,21071.9,41344.0,1.962,19648512,57851590,3672934
+scaling,Multicore scaling of signing and verification,bench,false,,"Batch signing and verification throughput of mldsa87+slh-shake-256f on 4 pool size(s): [1, 2, 4, 8] threads.",,23837.4,23821.4,54453.0,2.286,26443776,67218648,5338446
+refresh,Custody refresh round vs committee size (library),bench,false,,"Library custody refresh rounds for committees 2-of-3, 3-of-5, 6-of-9, 11-of-17, 20-of-33.",,5718.2,5711.4,20484.0,3.587,21086208,3924458103,1841518
+network-e2e,Lab network: end-to-end transaction authorization,network,false,,Lab network 3-of-5 (mldsa87+slh-shake-256f): 200 of 200 transactions authorized end to end.,,27280.7,27265.4,103375.0,3.791,51195904,892636570,23413057
+network-refresh,"Lab network: refresh rounds vs committee size, and key-set rotations",network,false,,"Lab refresh rounds for committees 2-of-3, 3-of-5, 6-of-9, 11-of-17, 20-of-33; 3 rotation(s) at 3-of-5.",,7149.7,7144.4,21000.0,2.939,159514624,7488462074,123649976
+tradeoff,Security-performance tradeoff vs refresh interval,tradeoff,true,simulated operational attack (classical simulation; no quantum cryptanalysis performed),Compromise window vs overhead for 7 refresh intervals (16 simulator runs each) at 3-of-5.,,222.3,216.7,735.0,,38604800,121746529,4208457

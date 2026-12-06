@@ -63,19 +63,19 @@ Ready-made scenarios: [`scenarios/`](scenarios/). Every field, workload format a
 ## Measured results
 
 Intel i7-13700KF, Windows 11, rustc 1.100.0, shared desktop in use (timings vary up to ~26% between runs). Suite
-ML-DSA-87 + SLH-DSA-SHAKE-256f, 3-of-5.
+ML-DSA-87 + SLH-DSA-SHAKE-256f, 3-of-5. The `results/` run was made from commit `c4895b3` with a clean tree.
 
 | measurement | result | source |
 |---|---|---|
 | security checks | 5 PASS, 0 FAIL, 6 BOUNDARY; 864 ACVP cases passed, 0 failed | [`results/2026-12-06-baseline`](results/2026-12-06-baseline/report.md) |
 | simulated adversary, 1 node per epoch, 16 runs x 40 epochs, keys rotated every 10 refreshes | custody secret recovered 0/16; could sign 16/16 (mean 32.0 of 40 epochs) | same, `adaptive-adversary` |
 | same, keys rotated at every refresh / static keys | 0/16 recover or sign / 16/16 both | [`bench-results/adversary_sim_2026-12-05.txt`](bench-results/adversary_sim_2026-12-05.txt) |
-| sign p50, static key vs evolving key | 99.00 ms vs 104.3 ms (verify 2.456 vs 2.428 ms) | `results/2026-12-06-baseline`, `sign-verify` |
-| transaction through the ledger, single key vs 3-of-5 | p50 88.90 ms, 53.5 KiB vs 101.6 ms, 160.0 KiB | same, `authorization` |
-| multicore scaling, 1 to 8 threads | sign 11.8 ops/s, 6.84x; verify 419.7 ops/s, 6.47x | same, `scaling` |
-| lab network end to end (localhost HTTP, 200 tx) | 200/200 authorized, 8.34/s; p50 114.9, p95 149.2, p99 158.1 ms; 322.8 KiB per tx | same, `network-e2e` |
-| lab refresh round, n = 5 / 33; rotation at n = 5 | p50 0.681 ms, 16.8 KiB / 44.26 ms, 4.19 MiB; rotation p50 179.7 ms, 614.5 KiB | same, `network-refresh` |
-| refresh every 1000 ms (rotation every 10) | signing possible 80% of the time; 182.015 CPU-s and 275.13 MiB per hour | same, `tradeoff` |
+| sign p50, static key vs evolving key | 87.64 ms vs 87.34 ms (verify 2.401 vs 2.387 ms) | `results/2026-12-06-baseline`, `sign-verify` |
+| transaction through the ledger, single key vs 3-of-5 | p50 88.76 ms, 53.5 KiB vs 93.49 ms, 160.0 KiB | same, `authorization` |
+| multicore scaling, 1 to 8 threads | sign 11.2 ops/s, 5.58x; verify 405.1 ops/s, 5.71x | same, `scaling` |
+| lab network end to end (localhost HTTP, 200 tx) | 200/200 authorized, 7.36/s; p50 128.7, p95 184.4, p99 229.6 ms; 322.8 KiB per tx | same, `network-e2e` |
+| lab refresh round, n = 5 / 33; rotation at n = 5 | p50 0.729 ms, 16.8 KiB / 42.56 ms, 4.19 MiB; rotation p50 182.7 ms, 614.5 KiB | same, `network-refresh` |
+| refresh every 1000 ms (rotation every 10) | signing possible 80% of the time; 171.454 CPU-s and 275.12 MiB per hour | same, `tradeoff` |
 | hybrid sign / verify, single thread (criterion medians) | 95.41 ms / 2.57 ms | [`bench-results/SUMMARY.md`](bench-results/SUMMARY.md) |
 | hybrid signature / 3-of-5 signed transfer | 54,485 / 163,582 bytes | same |
 

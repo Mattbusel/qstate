@@ -1,0 +1,23 @@
+# qstate-eval table replay_steps: Replay attempts against the ledger state machine, in order, with real signatures.
+# label: simulated operational attack (classical simulation; no quantum cryptanalysis performed)
+# rows: as recorded (raw)
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+step,attack,expected,observed,as_expected
+1,honest transfer (nonce 0),applied,applied,true
+2,same-chain replay of the applied transaction,BadNonce,BadNonce,true
+3,cross-chain replay on a chain with the same accounts (chain 2),WrongChain,WrongChain,true
+4,reordered: nonce 2 before nonce 1,BadNonce,BadNonce,true
+5,nonce 1 (fills the gap),applied,applied,true
+6,nonce 2 after the gap is filled,applied,applied,true
+7,expired transaction (valid through the previous height),Expired,Expired,true
+8,key-set rotation epoch 0 -> 1 signed by t current members,applied,applied,true
+9,stale epoch: new transaction under the retired key set (epoch 0),EpochMismatch,EpochMismatch,true
+10,retired keys signing for the new epoch,Unauthorized(Policy),Unauthorized(Policy),true
+11,"positive control: new keys, new epoch",applied,applied,true
+12,replay of a pre-rotation transaction after the rotation (epoch checked before nonce),EpochMismatch,EpochMismatch,true

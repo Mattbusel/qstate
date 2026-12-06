@@ -1,0 +1,26 @@
+# qstate-eval table network_e2e_traffic: Per phase and message kind: messages, JSON body bytes on the wire (request, response; headers excluded), send attempts, simulated drops and failures (deltas over the phase).
+# rows: as recorded (raw)
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+phase,kind,category,messages,request_bytes,response_bytes,attempts,dropped,failed
+e2e,announce,setup,5,134015,55,5,0,0
+e2e,custody-deal,custody,15,1075,165,15,0,0
+e2e,custody-finalize,custody,15,1075,7544,15,0,0
+e2e,custody-share,custody,60,8220,660,60,0,0
+e2e,health,control,25,0,2265,25,0,0
+e2e,refresh-commit,refresh,135,10435,67961,135,0,0
+e2e,refresh-contrib,refresh,540,353520,5940,540,0,0
+e2e,refresh-deal,refresh,135,10435,2289,135,0,0
+e2e,refresh-validate,refresh,135,10435,1485,135,0,0
+e2e,register,control,25,950,1125,25,0,0
+e2e,rotate-commit,rotation,10,266480,1069,10,0,0
+e2e,rotate-prepare,rotation,10,340,55300,10,0,0
+e2e,rotate-sign,rotation,6,268755,654049,10,0,0
+e2e,setup,setup,5,970,26750,5,0,0
+e2e,sign,tx,600,703465,65404987,1000,0,0
+e2e,stats,control,5,0,3418,5,0,0

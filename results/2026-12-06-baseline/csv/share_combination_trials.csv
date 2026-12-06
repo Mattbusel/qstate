@@ -1,0 +1,27 @@
+# qstate-eval table share_combination_trials: One fresh t-of-n sharing of a random 32-byte secret refreshed once (epoch 0 -> 1); historical (epoch 0) and current (epoch 1) shares combined every way.
+# label: simulated operational attack (classical simulation; no quantum cryptanalysis performed)
+# rows: as recorded (raw)
+# run 2026-12-06-baseline (all), qstate-eval 0.1.0, started 2026-12-06T10:21:16.080Z finished 2026-12-06T10:23:56.534Z (UTC)
+# command: qstate-eval all --config scenarios/baseline.toml --set bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f --out results --run-id 2026-12-06-baseline
+# scenario: scenarios/baseline.toml; overrides: bench.compare_suites=mldsa44,mldsa65,mldsa87,slh-shake-128f,slh-shake-256f,mldsa65+slh-shake-128f, report.out_dir=results
+# git c4895b3a84e5e5c3391718a86ea3e48657704d28; build release (opt-level 3), target x86_64-pc-windows-msvc, rustc 1.100.0 (0ef1bc386 2026-11-09)
+# machine: 13th Gen Intel(R) Core(TM) i7-13700KF, 24 logical CPUs, 32621 MiB, Windows 11 Pro
+# see results.json (full metadata) and config.toml (effective configuration) in the run directory
+# Experimental research software. Not audited. Not production-certified.
+trial,same_epoch_controls_ok,checked_mix_rejected_with,raw_mix_gives_secret,relabelled_mix_gives_secret,relabelled_plus_extra_rejected_with,cross_epoch_mixes_tried,cross_epoch_mixes_hit,exhaustive,relabel_only_control_hit
+0,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+1,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+2,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+3,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+4,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+5,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+6,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+7,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+8,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+9,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+10,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+11,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+12,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+13,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+14,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
+15,true,EpochMismatch,false,false,InconsistentShares,60,0,true,true
