@@ -29,6 +29,10 @@ esac
 
 if [ $# -gt 0 ]; then TARGETS="$*"; else TARGETS=$(cargo +"$TOOLCHAIN" fuzz list); fi
 
+# Build for the toolchain's host triple. cargo-fuzz otherwise defaults to the triple it was itself
+# built for, and prebuilt Linux cargo-fuzz binaries are musl builds: ASan cannot link static musl.
+HOST=$(rustc +"$TOOLCHAIN" -vV | sed -n 's/^host: //p')
+
 # Seeds generated from files in the repository (the corpus directories themselves are not committed).
 SEEDS=$(mktemp -d)
 trap 'rm -rf "$SEEDS"' EXIT
@@ -50,8 +54,8 @@ seed suite_serde_decode id 000 'mldsa87+slh-shake-256f'
 seed suite_serde_decode json 001 '"slh-sha2-128s"'
 seed suite_serde_decode sim 011 '{"n":5,"t":3}'
 
-echo "building fuzz targets ($TOOLCHAIN, debug assertions, ASan)"
-if ! cargo +"$TOOLCHAIN" fuzz build -a > "$SEEDS/build.log" 2>&1; then
+echo "building fuzz targets ($TOOLCHAIN, $HOST, debug assertions, ASan)"
+if ! cargo +"$TOOLCHAIN" fuzz build -a --target "$HOST" > "$SEEDS/build.log" 2>&1; then
   tail -n 40 "$SEEDS/build.log"
   echo "fuzz build FAILED"
   exit 1
@@ -69,7 +73,7 @@ for t in $TARGETS; do
   log="fuzz/logs/$t.log"
   extra=()
   [ -d "$SEEDS/$t" ] && extra=("$SEEDS/$t")
-  cargo +"$TOOLCHAIN" fuzz run -a "$t" "fuzz/corpus/$t" "${extra[@]}" -- \
+  cargo +"$TOOLCHAIN" fuzz run -a --target "$HOST" "$t" "fuzz/corpus/$t" "${extra[@]}" -- \
     -max_total_time="$SECS" -max_len="$maxlen" -rss_limit_mb=4096 -print_final_stats=1 > "$log" 2>&1
   rc=$?
   result=ok
