@@ -1,0 +1,18 @@
+# qstate-eval resources calibration (crates/qstate-eval/src/resources.rs, ignored test sample_cost)
+# command: cargo test --release -p qstate-eval --lib resources::tests::sample_cost -- --ignored --nocapture --test-threads=1
+# recorded: 2026-12-06T07:48:49Z, git 92e083f893866228eac093cf1438e2475343dc07 with uncommitted changes, machine as in bench-results/SUMMARY.md (shared desktop, in use)
+
+    Blocking waiting for file lock on build directory
+
+running 1 test
+test resources::tests::sample_cost ... sysinfo 0.40, 200 process refreshes (cpu + memory, this pid only): wall 1.0750085s, process CPU 1015 ms
+ProcessProbe (cpu-time + memory-stats), 200 samples: wall 42.7µs, process CPU 0 ms
+Meter over 3 s of sleep (sampler every 20 ms): process CPU 0 ms, cores busy Some(0.0)
+tokio::time::sleep(1 ms) x20: min 5.662 ms, p50 15.514 ms, max 16.275 ms
+tokio::time::sleep(2 ms) x20: min 14.797 ms, p50 15.483 ms, max 16.170 ms
+tokio::time::sleep(5 ms) x20: min 10.523 ms, p50 15.065 ms, max 20.275 ms
+tokio::time::sleep(20 ms) x20: min 29.742 ms, p50 31.193 ms, max 32.174 ms
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 5.64s
+

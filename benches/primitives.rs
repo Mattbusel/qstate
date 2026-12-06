@@ -14,8 +14,8 @@ use std::hint::black_box;
 use std::time::Duration;
 
 use criterion::{Criterion, SamplingMode, criterion_group, criterion_main};
-use ml_dsa::signature::Keypair;
 use ml_dsa::MlDsa87;
+use ml_dsa::signature::Keypair;
 use qstate::hybrid::{self, HybridSignature};
 use qstate::keys::{HybridPublicKey, HybridSecretKey, MasterSeed, SlhParams};
 use rand::rngs::ChaCha20Rng;
@@ -92,7 +92,9 @@ fn hybrid_bench(c: &mut Criterion, params: SlhParams, name: &str, slow: (usize, 
     g.bench_function("verify", |b| b.iter(|| assert!(hybrid::verify(&pk, black_box(MSG), CTX, &sig))));
     let pk_bytes = pk.to_bytes();
     let sig_bytes = sig.to_bytes();
-    g.bench_function("public_key_decode", |b| b.iter(|| HybridPublicKey::from_bytes(black_box(&pk_bytes)).expect("pk")));
+    g.bench_function("public_key_decode", |b| {
+        b.iter(|| HybridPublicKey::from_bytes(black_box(&pk_bytes)).expect("pk"))
+    });
     g.bench_function("public_key_decode_and_expand", |b| {
         b.iter(|| {
             let pk = HybridPublicKey::from_bytes(black_box(&pk_bytes)).expect("pk");
@@ -100,7 +102,9 @@ fn hybrid_bench(c: &mut Criterion, params: SlhParams, name: &str, slow: (usize, 
             pk
         })
     });
-    g.bench_function("signature_decode", |b| b.iter(|| HybridSignature::from_bytes(black_box(&sig_bytes)).expect("sig")));
+    g.bench_function("signature_decode", |b| {
+        b.iter(|| HybridSignature::from_bytes(black_box(&sig_bytes)).expect("sig"))
+    });
     g.finish();
 }
 

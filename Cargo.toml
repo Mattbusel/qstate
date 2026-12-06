@@ -1,31 +1,64 @@
 [package]
 name = "qstate"
 version = "0.1.0"
-edition = "2024"
-description = "Experimental post-quantum hybrid signatures (ML-DSA-87 + SLH-DSA) with evolving keys and proactive secret sharing"
-license = "MIT"
-repository = "https://github.com/Mattbusel/qstate"
-publish = false
+edition.workspace = true
+description = "Experimental post-quantum hybrid signatures (ML-DSA + SLH-DSA) with evolving keys and proactive secret sharing"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/qstate"
+keywords = ["post-quantum", "ml-dsa", "slh-dsa", "secret-sharing", "threshold"]
+categories = ["cryptography"]
+# Highest `rust-version` among the library's dependencies (sha2 0.11 and proptest 1.12: 1.88); the
+# library also uses let chains (stable since 1.88).
+rust-version = "1.88"
+# What crates.io gets: the library source, the integration examples, the tests that run from the
+# package alone, README, LICENSE, DESIGN.md and the Markdown docs. Not packaged (they stay in the
+# repository): benches/ (cargo drops the [[bench]] targets from the published manifest), the 14 MB of vendored
+# ACVP vectors in tests/vectors/ (tests/acvp.rs skips without them; scripts/fetch-vectors.* restores
+# them), results/, bench-results/, fuzz/, crates/, deploy/, web/, scripts/ and docs/img/.
+include = [
+    "/Cargo.toml",
+    "/README.md",
+    "/LICENSE",
+    "/DESIGN.md",
+    "/src/**",
+    "/examples/*.rs",
+    "/tests/acvp.rs",
+    "/tests/properties.rs",
+    "/tests/serde.rs",
+    "/tests/support/**",
+    "/docs/*.md",
+]
+
+[features]
+# Serialize / Deserialize for public config, key, signature and report types (never for secret types).
+# Off by default; the qstate-* workspace crates enable it.
+serde = ["dep:serde"]
 
 [dependencies]
-ml-dsa = { version = "0.1.2", features = ["zeroize", "rand_core"] }
+ml-dsa.workspace = true
 # `chacha` re-exports chacha20's portable ChaCha20Rng (chacha20 is already in the tree via `std_rng`);
 # the adversary simulator uses it for reproducible research runs.
-rand = { version = "0.10.4", features = ["chacha"] }
-rand_core = "0.10.1"
-rayon = "1.12.0"
-sha3 = "0.12.0"
+rand.workspace = true
+rand_core.workspace = true
+rayon.workspace = true
+serde = { workspace = true, optional = true }
+sha3.workspace = true
 # sha3 0.12 dropped SHAKE128/256; RustCrypto moved them to the `shake` crate (already a dependency of
 # ml-dsa and slh-dsa, so this adds no new code to the tree).
-shake = { version = "0.1.0", features = ["zeroize"] }
-slh-dsa = { version = "0.2.0", features = ["zeroize"] }
-subtle = "2.6.1"
-thiserror = "2.0.21"
-zeroize = { version = "1.9.2", features = ["derive"] }
+shake.workspace = true
+slh-dsa.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
-criterion = "0.8.2"
-proptest = "1.12.0"
+criterion.workspace = true
+# tests/acvp.rs: the vendored NIST ACVP vectors are gzip-compressed (pure-Rust miniz_oxide backend).
+flate2 = "1.1.9"
+proptest.workspace = true
+serde_json.workspace = true
 
 # Criterion benches (`cargo bench`); see bench-results/SUMMARY.md for recorded runs.
 [[bench]]
@@ -43,3 +76,33 @@ harness = false
 [[bench]]
 name = "scaling"
 harness = false
+
+# The root package is the `qstate` library (the only crate meant for crates.io); the evaluation
+# tooling lives in crates/* (all `publish = false`). New crates under crates/ join automatically.
+# fuzz/ is a standalone cargo-fuzz workspace and is never built with this one.
+[workspace]
+members = ["crates/*"]
+exclude = ["fuzz"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Mattbusel/qstate"
+
+[workspace.dependencies]
+qstate = { path = ".", version = "0.1.0" }
+criterion = "0.8.2"
+ml-dsa = { version = "0.1.2", features = ["zeroize", "rand_core"] }
+proptest = "1.12.0"
+rand = { version = "0.10.4", features = ["chacha"] }
+rand_core = "0.10.1"
+rayon = "1.12.0"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.154"
+sha3 = "0.12.0"
+shake = { version = "0.1.0", features = ["zeroize"] }
+slh-dsa = { version = "0.2.0", features = ["zeroize"] }
+subtle = "2.6.1"
+thiserror = "2.0.21"
+zeroize = { version = "1.9.2", features = ["derive"] }

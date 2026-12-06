@@ -59,6 +59,25 @@ pub fn ds_message(purpose: &str, fields: &[&[u8]]) -> Vec<u8> {
     out
 }
 
+/// Decode hex (either case, even length, no prefix or separators) into bytes; `None` if malformed.
+/// For public data (configs, API payloads): not constant-time.
+pub fn from_hex(s: &str) -> Option<Vec<u8>> {
+    fn nibble(c: u8) -> Option<u8> {
+        match c {
+            b'0'..=b'9' => Some(c - b'0'),
+            b'a'..=b'f' => Some(c - b'a' + 10),
+            b'A'..=b'F' => Some(c - b'A' + 10),
+            _ => None,
+        }
+    }
+    let b = s.as_bytes();
+    if !b.len().is_multiple_of(2) {
+        return None;
+    }
+    let (pairs, _) = b.as_chunks::<2>();
+    pairs.iter().map(|&[hi, lo]| Some(nibble(hi)? << 4 | nibble(lo)?)).collect()
+}
+
 /// Lower-case hex encoding of a public byte string (fingerprints, debug output).
 pub fn to_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -73,6 +92,17 @@ pub fn to_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hex_round_trip_and_strictness() {
+        let bytes: Vec<u8> = (0..=255).collect();
+        assert_eq!(from_hex(&to_hex(&bytes)).unwrap(), bytes);
+        assert_eq!(from_hex("ABcd").unwrap(), vec![0xAB, 0xCD]);
+        assert_eq!(from_hex("").unwrap(), Vec::<u8>::new());
+        for bad in ["a", "abc", "0x00", "zz", "a b ", "+1"] {
+            assert!(from_hex(bad).is_none(), "{bad}");
+        }
+    }
 
     #[test]
     fn domain_separation_distinguishes_purpose_and_field_split() {

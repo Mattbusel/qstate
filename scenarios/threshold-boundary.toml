@@ -1,0 +1,19 @@
+# Threshold boundary: the adversary corrupts t = 3 nodes at once, every epoch. This is at the
+# security boundary by design (t stolen keys authorize anything a t-of-n policy allows); every
+# adversary check should report BOUNDARY, and threshold-compromise locates the boundary at k = t.
+
+[network]
+nodes = 5
+threshold = 3
+suite = "mldsa87+slh-shake-256f"
+refresh_interval_ms = 1000
+rotation_every_refreshes = 10
+
+[adversary]
+strategy = "random"
+nodes_per_epoch = 3
+compromise_every_epochs = 1
+capabilities = ["read-shares", "read-seed"]
+epochs = 40
+runs = 16
+seed = 1

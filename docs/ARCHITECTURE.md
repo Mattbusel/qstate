@@ -1,7 +1,9 @@
 # qstate architecture
 
-This describes the code as it stands. `DESIGN.md` is the build contract and records the reasons behind individual
-decisions and review findings; numbers cited here come from files in `bench-results/` (named in each place).
+This describes the code as it stands. `DESIGN.md` and `EVAL_DESIGN.md` are the build contracts and record the reasons
+behind individual decisions and review findings; numbers cited here come from files in `bench-results/` and `results/`
+(named in each place). Sections 1-10 cover the library (`src/`); section 11 covers the evaluation infrastructure built
+around it (lab network, REST API, dashboard, CLI, evaluation harness, blockchain adapters).
 
 ## 1. Overview
 
@@ -30,7 +32,7 @@ Module dependencies (arrows point to what a module uses):
 
 ```text
 error <- hash <- gf256 <- shamir <- proactive
-                   keys <- hybrid <- ratchet <- policy <- parallel <- chain
+          suite <- keys <- hybrid <- ratchet <- policy <- parallel <- chain
           sim -> proactive, shamir, ratchet, keys, hybrid      (sim does not use policy or chain)
 ```
 
@@ -52,19 +54,22 @@ material:
 
 ### 2.2 Hybrid signature (`src/hybrid.rs`)
 
-Both algorithms sign the same bound message `qstate/v1/hybrid-sig ‖ 0x00 ‖ version ‖ slh id ‖ LE64 len ‖ msg` under
+Both algorithms sign the same bound message `qstate/v1/hybrid-sig ‖ 0x00 ‖ version ‖ suite code ‖ LE64 len ‖ msg` under
 the caller's FIPS 204/205 context string (at most 255 bytes), with hedged randomness: ML-DSA's 32-byte `rnd` and
 SLH-DSA's `opt_rand` come from the RNG (OS CSPRNG by default). ML-DSA signing with a context string and caller
 randomness goes through `SigningKey::expanded_key().sign_randomized(..)`, the only such route in `ml-dsa` 0.1.2.
 Verification evaluates both halves every time (no early return between halves) and combines the two booleans with
-`subtle::Choice`. Encoding: `version ‖ slh id ‖ ML-DSA sig (4627 B) ‖ SLH-DSA sig (49,856 B for 256f, 29,792 B for
-256s)`, strictly length-checked.
+`subtle::Choice`. Encoding: `version ‖ suite code ‖ ML-DSA sig (4627 B) ‖ SLH-DSA sig (49,856 B for 256f, 29,792 B for
+256s)`, strictly length-checked. The suite (`src/suite.rs`) selects any of 51 parameter combinations: ML-DSA-44/65/87
+with any SHAKE or SHA2 SLH-DSA set, or either algorithm alone (an absent half is empty and must stay empty). The default
+suite has code 1, so its encodings and bound message are byte-for-byte those of the pre-suite releases; a signature
+verifies only under a key of the same suite.
 
 ### 2.3 Ratchet (`src/ratchet.rs`)
 
 `NodeKeyState { epoch, seed, sk }`. `prepare_evolve(fresh)` derives the next state while the old one stays usable,
 because the old key must sign the key-set transition; `commit(pending)` drops (zeroizes) the old seed and key;
-`evolve(fresh)` does both. Each evolution yields an 82-byte `RotationStatement { params, from_epoch, to_epoch,
+`evolve(fresh)` does both. Each evolution yields an 82-byte `RotationStatement { suite, from_epoch, to_epoch,
 old_fingerprint, new_fingerprint }`. With empty `fresh` the ratchet is deterministic (forward security only); with
 32 bytes of OS entropy (`evolve_with_os_entropy`) it also heals after a compromise, provided the adversary is not
 resident during the evolution.
@@ -73,7 +78,7 @@ resident during the evolution.
 
 A `KeySet { epoch, threshold t, members }` is `n` independent hybrid public keys; no two members may share an ML-DSA
 or an SLH-DSA verifying key (one seed under 256f and 256s gives the same ML-DSA key). Its fingerprint is SHA3-256 of
-its encoding (`version ‖ LE64 epoch ‖ t ‖ n ‖ n × 2658-byte key`). Member `i` authorizes `msg` by hybrid-signing
+its encoding (`version ‖ LE64 epoch ‖ t ‖ n ‖ n × encoded key`, 2,658 bytes per key for the default suite). Member `i` authorizes `msg` by hybrid-signing
 
 ```text
 ds_message("policy-authorization", [keyset fingerprint, LE64 epoch, t, i, msg])
@@ -289,14 +294,15 @@ scrubbing. The library is `#![forbid(unsafe_code)]`; the only `unsafe` in the re
 
 ## 10. Encodings and sizes
 
-Measured from real objects (`bench-results/memory_profile_2026-12-05.txt`):
+Measured from real objects (`bench-results/memory_profile_2026-12-05.txt`; the encoded sizes are unchanged in
+`memory_profile_2026-12-06_suites.txt`, recorded after the suite generalization):
 
 | object | bytes |
 |---|---|
 | ML-DSA-87 verifying key / signature | 2,592 / 4,627 |
 | SLH-DSA-SHAKE-256f/s verifying key | 64 |
 | SLH-DSA-SHAKE-256f / 256s signature | 49,856 / 29,792 |
-| hybrid public key (`version ‖ slh id ‖ ML-DSA vk ‖ SLH vk`) | 2,658 |
+| hybrid public key (`version ‖ suite code ‖ ML-DSA vk ‖ SLH vk`) | 2,658 |
 | hybrid signature, 256f / 256s | 54,485 / 34,421 |
 | authorization (index + 256f hybrid signature) | 54,486 |
 | master seed / Shamir share of a seed / refresh contribution | 32 / 46 / 46 |
@@ -305,7 +311,105 @@ Measured from real objects (`bench-results/memory_profile_2026-12-05.txt`):
 | signed transfer: 3-of-5 / single key, 256f | 163,582 / 54,602 |
 | signed rotation, 3-of-5, 256f | 176,888 |
 
-Heap: a hybrid secret key retains 255,242 bytes; a decoded public key 2,658 bytes until its first verification, which
-adds ML-DSA's cached expanded matrix (73,856 bytes). Decoding is lazy so that hostile input cannot make a decoder
+Heap (`memory_profile_2026-12-06_suites.txt`; the Dec 5 run's figures were 8 bytes per key smaller before the suite
+enum tags): a hybrid secret key retains 255,250 bytes; a decoded public key 2,658 bytes until its first verification,
+which adds ML-DSA's cached expanded matrix (73,856 bytes). Decoding is lazy so that hostile input cannot make a decoder
 allocate far more than its own size: a 677,918-byte rotation transaction with 255 random member keys decodes into
-722,846 retained bytes, where expanding every key would take another 18,833,280 bytes (same file).
+724,710 retained bytes (722,846 in the Dec 5 run), where expanding every key would take another 18,833,280 bytes.
+
+## 11. Evaluation infrastructure (`crates/`, `web/`, `deploy/`)
+
+Experimental research software. Not audited. Not production-certified. Nothing in this section changes the library's
+security properties; it runs, measures and attacks (in simulation) the library's objects.
+
+### 11.1 Components
+
+| crate / directory | kind | role |
+|---|---|---|
+| `qstate` (root) | library | everything in sections 1-10; the only crate meant for crates.io; optional `serde` feature for public types (never for secret types) |
+| `crates/qstate-node` | library + binary `qstate-node` | the lab network: roles `coordinator`, `node`, `lab` (coordinator + `n` nodes in one process), `probe` (container health check); public REST API and SSE (axum), internal API, simulated adversary, workload runner, metrics, evaluation job runner; serves the dashboard |
+| `web/dashboard/` | static files | `index.html`, `app.js`, `style.css`, compiled into `qstate-node` with `include_str!`; no build step, no external assets |
+| `crates/qstate-eval` | library + binary `qstate-eval` | scenario configuration, security suite (11 checks, NIST ACVP conformance), performance harness, in-process lab measurements, exports (JSON, CSV) and reports (Markdown, HTML) |
+| `crates/qstate-cli` | binary `qstate` | REST client for the lab, offline synthetic `keygen` / `sign` / `verify` / `suites`, and `sim` / `bench` / `eval` running `qstate-eval` in-process (or on the lab with `--remote`) |
+| `crates/qstate-adapters` | library | experimental application-level Bitcoin, Ethereum, Solana and custody adapters, the synthetic workload format (`workloads/schema.json`), the `ChainAdapter` extension point, and the workload evaluator |
+| `deploy/` | Docker | multi-stage `Dockerfile` (one image for every role, non-root), `docker-compose.yml` (coordinator + `node` service with replicas, CPU and memory caps), `.env.example` |
+| `fuzz/` | separate cargo-fuzz workspace | decoders of the library and of the evaluation crates' untrusted inputs (scenario files, workloads, REST bodies, adapter messages) |
+
+Crate dependencies (arrows point to what a crate uses):
+
+```text
+qstate-node ------> qstate
+qstate-adapters --> qstate
+qstate-eval ------> qstate, qstate-node (library: in-process lab for the network sections)
+qstate-cli -------> qstate, qstate-eval (library: `qstate sim | bench | eval` in-process)
+qstate-node's /api/v1/{sim,bench}/run start the qstate-eval *binary* as a child process (no crate dependency,
+so there is no cycle, and the coordinator's own work stays out of the benchmark's CPU and memory figures)
+```
+
+### 11.2 Processes and data flow
+
+```text
+  dashboard (browser), qstate CLI, curl
+        |  HTTP, public REST API :8080 (no authentication; Host allowlist, cross-origin refusal)
+        v
+  +---------------------------- coordinator ----------------------------+
+  | rounds (setup, deal, refresh, rotate, recover)  ledger (chain::Ledger)|        qstate-eval child process
+  | simulated adversary   metrics (raw samples)    workload runner       | -----> (one at a time, budgeted,
+  | SSE event bus         evaluation jobs          internal API :9000    |         killed after QSTATE_EVAL_MAX_SECONDS)
+  +---------------------------------------------------------------------+         reports in --reports-dir
+        |  control messages: JSON over plaintext HTTP, simulated delay / jitter / loss (net.rs)
+        v
+  node 1 ... node n   (each: NodeKeyState, one custody share of every seed, commitment salts)
+        <---- node to node: custody shares, refresh contributions, recovery shares (secret, never via the coordinator)
+```
+
+| deployment | processes | internal transport | adversary evidence |
+|---|---|---|---|
+| `qstate-node lab` | one process: the coordinator and `n` node servers, each its own HTTP server on an ephemeral `127.0.0.1` port | localhost HTTP through the same client code as Docker | memory copied in-process and proved (reconstruction, key derivation, forged theft through `Ledger::validate`) |
+| Docker (`deploy/docker-compose.yml`) | one coordinator container, `QSTATE_NODES` node containers (scalable); only `8080` published, on `127.0.0.1` by default | HTTP on the compose network | inferred from public metadata by the same rules |
+| `qstate-eval network` / `all` | an in-process lab inside `qstate-eval` | localhost HTTP | not used (performance sections) |
+
+The message protocol, encodings, rounds, ledger rules and timing are specified in [`PROTOCOL.md`](PROTOCOL.md); the
+trust model of this infrastructure in [`THREAT_MODEL.md`](THREAT_MODEL.md) sections 5-8. Lab simplifications: plaintext,
+unauthenticated internal transport (the `from` field is trusted); a single coordinator trusted for liveness and
+recovery authorization; latency and loss injected by the client rather than measured on a real network; an adversary
+that reads memory in-process.
+
+### 11.3 Public REST API and events
+
+`docs/api/openapi.yaml` (OpenAPI 3.1, served at `/api/v1/openapi.yaml`) lists every route; `tests/openapi_routes.rs`
+checks it against the router's route table in both directions. Groups: health, config (`GET`, `PUT` JSON merge patch),
+network (status, reset), nodes (list, one, crash, recover, compromise), epochs (history, refresh, rotate),
+transactions (submit, list), workload (start, stop, upload, status), ledger, adversary, metrics (summaries and paged raw
+samples), events (SSE with replay), evaluation (`sim/run`, `bench/run`, reports list, download, cancel), and the
+dashboard's three static routes. Every response holds public data only (fingerprints, epochs, counts, timings);
+adversary results carry the honesty label.
+
+### 11.4 Measurement path
+
+- Latency series keep raw microsecond samples; p50 / p95 / p99 are nearest-rank order statistics over them, on the
+  server (`GET /api/v1/metrics`), in `qstate-eval` (`stats.rs`) and in the adapters' evaluator alike.
+- Bytes on the wire are counted per message kind at the serialization layer (JSON bodies, resends included, headers
+  excluded) and grouped by category (`tx`, `refresh`, `rotation`, `custody`, `recovery`, `control`, ...).
+- CPU: process CPU time over wall time (`cpu-time` crate in `qstate-eval`; `sysinfo` in `qstate-node`); memory: sampled
+  RSS (`memory-stats`) plus a counting allocator (`cap`) in the `qstate-eval` and `qstate` binaries.
+- `qstate-eval` writes every raw table and every summary derived from it (`derived_from` names the sources), so each
+  reported number can be recomputed from the exported samples.
+
+### 11.5 Dashboard
+
+Plain JavaScript and SVG, no framework, no external assets, strict Content-Security-Policy. It polls the public API
+(network, nodes, epochs, metrics, adversary, transactions, workload, config, reports) and listens to the SSE stream;
+the Parameters panel sends `PUT /api/v1/config` for live settings and `POST /api/v1/network/reset` for `n`, `t` and
+suite; the Simulation and Benchmark panels start `qstate-eval` runs and plot tables from their `results.json`. Figures
+the page derives itself (per-bin rates and percentiles from events) are labelled as such. Screenshots:
+`docs/img/dashboard-*.png`.
+
+### 11.6 Adapters
+
+Each adapter computes the chain's real signing digest (BIP-143 / BIP-341 sighashes via the `bitcoin` crate, EIP-712 /
+EIP-191 digests, Solana message bytes), has `t` members of a qstate key set authorize it under a domain-separated
+message and FIPS context string, and releases it through a `PolicyGate` (`t`-of-`n`, once per request) to the classical
+signer the chain verifies. `INTEGRATION_LEVEL` and a `CAPABILITIES` table per module separate what works on unmodified
+chains (`application-level`) from what would need a consensus change (listed, not implemented). New chains plug in
+through the `ChainAdapter` trait and `Registry::register`. Details: [`ADAPTERS.md`](ADAPTERS.md).

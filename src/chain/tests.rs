@@ -3,7 +3,9 @@ use proptest::prelude::*;
 use super::*;
 use crate::Error;
 use crate::keys::{HybridSecretKey, MasterSeed, SlhParams};
+use crate::policy::Authorization;
 use crate::policy::{KeySet, KeySetTransition};
+use crate::suite::{MlDsaLevel, SignatureSuite, SlhDsaParams};
 
 const CHAIN: u64 = 7;
 const OTHER_CHAIN: u64 = 8;
@@ -184,10 +186,7 @@ fn old_epoch_tx_rejected_after_rotation() {
 fn rotation_by_fewer_than_t_rejected() {
     let mut fx = genesis(CHAIN);
     let (rot, _, _) = rotation(&fx, 0, &[1]);
-    assert_eq!(
-        fx.ledger.apply(&rot).unwrap_err(),
-        Rejection::Unauthorized(Error::ThresholdNotMet { need: 2, got: 1 })
-    );
+    assert_eq!(fx.ledger.apply(&rot).unwrap_err(), Rejection::Unauthorized(Error::ThresholdNotMet { need: 2, got: 1 }));
     // One member signing twice is still one member.
     let mut doubled = rot.clone();
     doubled.auths.push(rot.tx.authorize(&fx.alice_ks, 1, &fx.alice_keys[1]).unwrap());
@@ -286,7 +285,6 @@ fn tampering_and_threshold_failures_change_nothing() {
 fn junk_authorization_keeps_txid_but_not_wtxid() {
     use crate::hybrid::HybridSignature;
     use crate::keys::{ML_DSA_87_SIG_LEN, SLH_SHAKE_256F_SIG_LEN};
-    use crate::policy::Authorization;
     let mut fx = genesis(CHAIN);
     let tx = Transaction {
         chain_id: CHAIN,
@@ -301,7 +299,7 @@ fn junk_authorization_keeps_txid_but_not_wtxid() {
     poisoned.auths.push(Authorization {
         signer_index: 2,
         sig: HybridSignature {
-            params: SlhParams::Shake256f,
+            suite: SignatureSuite::DEFAULT,
             ml_dsa: vec![0; ML_DSA_87_SIG_LEN],
             slh_dsa: vec![0; SLH_SHAKE_256F_SIG_LEN],
         },
@@ -356,7 +354,7 @@ fn block_matches_sequential_application() {
     let txs = vec![
         sign(transfer(&fx, 0, 0, 10, FAR), &fx.alice_ks, &fx.alice_keys, &[0, 1]), // ok
         sign(transfer(&fx, 0, 0, 20, FAR), &fx.alice_ks, &fx.alice_keys, &[0, 2]), // nonce reused
-        rot,                                                                      // ok: rotate to epoch 1
+        rot,                                                                       // ok: rotate to epoch 1
         sign(transfer(&fx, 2, 0, 30, FAR), &fx.alice_ks, &fx.alice_keys, &[0, 1]), // stale epoch
         sign(transfer(&fx, 2, 1, 40, FAR), &new_ks, &new_keys, &[0, 2]),           // ok: new keys
         sign(transfer(&fx, 3, 1, 50, 0), &new_ks, &new_keys, &[0, 1]),             // ok at height 0
@@ -475,4 +473,92 @@ proptest! {
             prop_assert_ne!(decoded, tx);
         }
     }
+}
+
+/// The ledger is suite-agnostic: accounts controlled by single-algorithm key sets transfer and
+/// rotate, and an authorization made by a key of another suite (same seed, shared ML-DSA key) is
+/// rejected without changing state.
+#[test]
+fn single_algorithm_accounts_transfer_and_rotate() {
+    for suite in [SignatureSuite::MlDsaOnly(MlDsaLevel::MlDsa65), SignatureSuite::SlhDsaOnly(SlhDsaParams::Shake128f)] {
+        let keys: Vec<HybridSecretKey> =
+            (40..43).map(|b| HybridSecretKey::from_seed(&MasterSeed::from_bytes(&mut [b; 32]), suite)).collect();
+        let ks = keyset(0, 2, &keys);
+        let bob_ks = keyset(0, 1, &[key(49)]);
+        let mut ledger = Ledger::new(CHAIN);
+        let acct = ledger.create_account(ks.clone(), 500).unwrap();
+        let bob = ledger.create_account(bob_ks, 0).unwrap();
+        let tx = Transaction {
+            chain_id: CHAIN,
+            account: acct,
+            nonce: 0,
+            epoch: 0,
+            expiry_height: FAR,
+            payload: Payload::Transfer { to: bob, amount: 25 },
+        };
+        let stx = sign(tx.clone(), &ks, &keys, &[0, 2]);
+        assert!(stx.auths.iter().all(|a| a.sig.suite == suite));
+        assert_eq!(SignedTransaction::from_bytes(&stx.to_bytes()).unwrap(), stx);
+        assert_eq!(stx.encoded_len(), stx.to_bytes().len());
+
+        // A hybrid key sharing member 0's key half (same seed) cannot stand in for it: neither its
+        // signature as is, nor with the other half stripped and the suite relabelled.
+        let twin_suite = match suite {
+            SignatureSuite::MlDsaOnly(l) => SignatureSuite::Hybrid { ml_dsa: l, slh_dsa: SlhDsaParams::Shake256f },
+            SignatureSuite::SlhDsaOnly(p) => SignatureSuite::Hybrid { ml_dsa: MlDsaLevel::MlDsa87, slh_dsa: p },
+            SignatureSuite::Hybrid { .. } => unreachable!(),
+        };
+        let twin = HybridSecretKey::from_seed(&MasterSeed::from_bytes(&mut [40; 32]), twin_suite);
+        let mut twin_sig =
+            crate::hybrid::sign(&twin, &ks.authorization_message(0, &tx.sighash()), CHAIN_TX_CTX).unwrap();
+        let as_is = Authorization { signer_index: 0, sig: twin_sig.clone() };
+        if suite.ml_dsa().is_some() {
+            twin_sig.slh_dsa.clear();
+        } else {
+            twin_sig.ml_dsa.clear();
+        }
+        twin_sig.suite = suite;
+        let stripped = Authorization { signer_index: 0, sig: twin_sig };
+        let member2 = tx.authorize(&ks, 2, &keys[2]).unwrap();
+        let root = ledger.state_root();
+        for forged in [as_is, stripped] {
+            let stx = SignedTransaction::new(tx.clone(), vec![forged, member2.clone()]);
+            assert!(matches!(ledger.apply(&stx), Err(Rejection::Unauthorized(_))));
+            assert_eq!(ledger.state_root(), root);
+        }
+
+        ledger.apply(&stx).unwrap();
+        assert_eq!(ledger.account(&bob).unwrap().balance(), 25);
+
+        // Rotate to evolved keys of the same suite.
+        let new_keys: Vec<HybridSecretKey> =
+            (50..53).map(|b| HybridSecretKey::from_seed(&MasterSeed::from_bytes(&mut [b; 32]), suite)).collect();
+        let transition =
+            KeySetTransition::new(&ks, 2, new_keys.iter().map(|k| k.public_key().clone()).collect()).unwrap();
+        let rot = Transaction {
+            chain_id: CHAIN,
+            account: acct,
+            nonce: 1,
+            epoch: 0,
+            expiry_height: FAR,
+            payload: Payload::RotateKeySet(transition),
+        };
+        let srot = sign(rot, &ks, &keys, &[1, 2]);
+        assert_eq!(SignedTransaction::from_bytes(&srot.to_bytes()).unwrap(), srot);
+        ledger.apply(&srot).unwrap();
+        assert_eq!(ledger.account(&acct).unwrap().keyset().suite(), Some(suite));
+        assert_eq!(ledger.account(&acct).unwrap().epoch(), 1);
+    }
+}
+
+#[test]
+fn size_limits_fit_every_suite() {
+    let suites = SignatureSuite::list_all();
+    let max_sig = suites.iter().map(|s| s.encoded_signature_len()).max().unwrap();
+    assert_eq!(max_sig, 2 + 4627 + 49856);
+    assert!(max_sig <= MAX_SIG_LEN);
+    // A 255-member rotation of the largest public keys, plus generous room for every header.
+    let max_pk = suites.iter().map(|s| s.encoded_public_key_len()).max().unwrap();
+    assert_eq!(max_pk, crate::keys::PUBLIC_KEY_LEN);
+    assert!(255 * max_pk + 1024 <= MAX_TX_LEN);
 }

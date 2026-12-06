@@ -1,0 +1,43 @@
+# Baseline: the default qstate deployment shape from EVAL_DESIGN.md, written out in full.
+# 3-of-5 nodes, ML-DSA-87 + SLH-DSA-SHAKE-256f keys, custody refresh every second, signing keys
+# rotated every 10 refreshes, and an adaptive adversary that reads one node's shares and seed per
+# refresh interval. Run: qstate-eval security --config scenarios/baseline.toml --out eval-out/
+
+[network]
+nodes = 5
+threshold = 3
+suite = "mldsa87+slh-shake-256f"
+refresh_interval_ms = 1000
+rotation_every_refreshes = 10
+worker_threads = 4
+memory_limit_mb = 0
+ratchet = "fresh-entropy"
+
+[network.latency]
+mean_ms = 0
+jitter_ms = 0
+loss = 0.0
+
+[workload]
+tx_count = 200
+rate_per_s = 0
+payload_bytes = 256
+file = ""
+
+[adversary]
+strategy = "adaptive-greedy"
+nodes_per_epoch = 1
+compromise_every_epochs = 1
+capabilities = ["read-shares", "read-seed"]
+epochs = 40
+runs = 16
+seed = 1
+
+[bench]
+iterations = 100
+warmup = 10
+threads = [1, 2, 4, 8]
+
+[report]
+formats = ["json", "csv", "md", "html"]
+out_dir = "eval-out"

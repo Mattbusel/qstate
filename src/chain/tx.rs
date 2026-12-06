@@ -23,7 +23,8 @@ pub const SIGHASH_LEN: usize = 64;
 pub const MAX_DATA_LEN: usize = 64 * 1024;
 /// Maximum length of an encoded transaction body (fits a 255-member key set transition).
 pub const MAX_TX_LEN: usize = 1 << 20;
-/// Maximum length of one encoded hybrid signature inside a [`SignedTransaction`].
+/// Maximum length of one encoded signature inside a [`SignedTransaction`] (the largest suite,
+/// ML-DSA-87 + SLH-DSA-256f, encodes to 54 485 bytes).
 pub const MAX_SIG_LEN: usize = 1 << 16;
 
 const TAG_TRANSFER: u8 = 1;
@@ -39,6 +40,20 @@ impl AccountId {
     /// SHA3-256(`qstate/v1/chain-account-id` ‖ key set fingerprint).
     pub fn from_keyset(keyset: &KeySet) -> Self {
         AccountId(sha3_256_ds("chain-account-id", &[&keyset.fingerprint()]))
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for AccountId {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> core::result::Result<S::Ok, S::Error> {
+        crate::serde_hex::array32::serialize(&self.0, s)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for AccountId {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> core::result::Result<Self, D::Error> {
+        crate::serde_hex::array32::deserialize(d).map(AccountId)
     }
 }
 

@@ -1,0 +1,172 @@
+# Continuous integration for qstate and its evaluation crates.
+# Experimental research software. Not audited. Not production-certified.
+#
+# Every job is reproducible locally with the command in its last step (see docs/REPRODUCIBILITY.md).
+# No release or publish jobs: publishing to crates.io is a manual step.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_BUILD_JOBS: 4
+  RUST_BACKTRACE: 1
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo fmt --manifest-path fuzz/Cargo.toml --check
+
+  clippy:
+    name: clippy (-D warnings)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The workspace crates enable qstate's `serde` feature; check the library without it as well.
+      - run: cargo clippy -p qstate --all-targets --locked -- -D warnings
+
+  test:
+    name: tests (release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Release mode: SLH-DSA signing is about 100x slower in debug builds.
+      - run: cargo test --workspace --release --locked
+      - name: library without the serde feature
+        run: cargo test -p qstate --release --locked
+
+  acvp:
+    name: NIST ACVP vectors
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: vendored subset (tests/vectors, pinned ACVP-Server commit)
+        run: cargo test --release --locked --test acvp -- --nocapture
+      - name: complete files at the pinned commit (SHA-256 checked against tests/vectors/MANIFEST.md)
+        run: |
+          sh scripts/fetch-vectors.sh "$RUNNER_TEMP/acvp-full"
+          QSTATE_ACVP_DIR="$RUNNER_TEMP/acvp-full" cargo test --release --locked --test acvp -- --nocapture
+
+  docs:
+    name: cargo doc
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Libraries only: the `qstate` CLI binary and the `qstate-node` / `qstate-eval` binaries share output
+      # names with the `qstate` / `qstate_node` / `qstate_eval` libraries (cargo issue 6313), and their docs
+      # would overwrite the library docs.
+      - run: cargo doc --workspace --no-deps --locked --lib
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  audit:
+    name: dependency audit (cargo-audit, cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-deny
+      # RustSec advisories: vulnerabilities fail the job; unmaintained / unsound notices are printed.
+      - run: cargo audit
+      # Licenses (deny.toml allow list), bans (duplicate versions warn), advisories, sources.
+      # --workspace: the root is also a package, so without it only `qstate`'s own graph is checked.
+      - run: cargo deny --workspace check
+
+  fuzz-smoke:
+    name: fuzz smoke (30 s per target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      - run: bash scripts/fuzz-smoke.sh 30
+      - name: keep crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-artifacts
+          path: |
+            fuzz/artifacts/
+            fuzz/logs/
+          if-no-files-found: ignore
+
+  docker:
+    name: docker build (lab image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: compose file is valid
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config --quiet
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: false
+          tags: qstate-lab:ci
+          build-args: |
+            CARGO_BUILD_JOBS=4
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  reproduce-smoke:
+    name: reproduce published results (quick)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Security check statuses and summaries, simulator counts and ACVP counts must match the
+      # published files exactly (--strict); benchmark timings are regenerated, never compared.
+      - run: bash scripts/reproduce.sh --quick --strict --out "$RUNNER_TEMP/reproduce"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reproduce-quick
+          path: ${{ runner.temp }}/reproduce/
+          if-no-files-found: ignore

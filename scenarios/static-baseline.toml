@@ -1,0 +1,21 @@
+# Static baseline: the conventional comparison point. No custody refresh, no key rotation, no
+# ratchet: the same 3-of-5 keys forever. The same one-node-per-second attacker collects t keys and
+# t shares within t epochs and keeps them; expect BOUNDARY (compromise outside the guarantees).
+
+[network]
+nodes = 5
+threshold = 3
+suite = "mldsa87+slh-shake-256f"
+refresh_interval_ms = 0
+rotation_every_refreshes = 0
+ratchet = "off"
+
+[adversary]
+strategy = "adaptive-greedy"
+nodes_per_epoch = 1
+compromise_every_epochs = 1
+capabilities = ["read-shares", "read-seed"]
+epochs = 40
+runs = 16
+seed = 1
+refresh_sweep_ms = [250, 500, 1000, 2000, 4000, 0]

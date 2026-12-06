@@ -1,0 +1,20 @@
+# qstate native-ledger payments (chain defaults to qstate). Synthetic data only.
+# Evaluate: cargo run --release -p qstate-adapters --example load_workload -- workloads/payments-small.jsonl
+# Expectations assume the default committee (n = 5, t = 3) and treasury balance 10^12.
+{"id":"pay-001","type":"transfer","amount":250,"expect":"authorized"}
+{"id":"pay-002","type":"transfer","amount":1200,"expect":"authorized"}
+{"id":"pay-003","type":"transfer","amount":75,"expect":"authorized"}
+{"id":"pay-004","type":"transfer","amount":9000,"expect":"authorized"}
+{"id":"pay-005","type":"transfer","amount":40,"expect":"authorized"}
+{"id":"memo-1","type":"data","bytes":256,"expect":"authorized"}
+{"id":"memo-2","type":"data","hex":"71737461746520737966746865746963206d656d6f","expect":"authorized","note":"ASCII 'qstate synthetic memo'"}
+{"id":"short-quorum","type":"transfer","amount":10,"signers":2,"expect":"rejected","note":"t-1 authorizations"}
+{"id":"tampered","type":"transfer","amount":10,"tamper":true,"expect":"rejected","note":"members signed a different message"}
+{"id":"replay-pay-1","type":"transfer","replay_of":"pay-001","expect":"rejected","note":"same signed transaction again: stale nonce"}
+{"id":"overspend","type":"transfer","amount":5000000000000,"expect":"rejected","note":"above the treasury balance"}
+{"id":"big-memo","type":"data","bytes":16384,"expect":"authorized"}
+{"id":"rotate-1","type":"rotate","expect":"authorized","note":"every member key evolves; t current keys sign the RotateKeySet transaction"}
+{"id":"post-rotation-1","type":"transfer","amount":500,"expect":"authorized"}
+{"id":"post-rotation-2","type":"transfer","amount":3300,"expect":"authorized"}
+{"id":"replay-pre-rotation","type":"transfer","replay_of":"memo-1","expect":"rejected","note":"signed under the retired key set epoch"}
+{"id":"all-signers","type":"transfer","amount":1,"signers":5,"expect":"authorized","note":"more than t valid authorizations are accepted"}

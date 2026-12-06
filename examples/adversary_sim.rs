@@ -14,7 +14,7 @@ use std::time::Instant;
 use qstate::sim::{
     self, KeyModel, RatchetMode, SimConfig, Strategy, SweepRow, SweepSpec, format_table, run, run_with_baseline,
 };
-use qstate::{Result, SlhParams};
+use qstate::{Result, SignatureSuite};
 
 const BASE_SEED: u64 = 2026;
 
@@ -40,10 +40,8 @@ fn main() -> Result<()> {
     let runs: u64 = args.next().and_then(|a| a.parse().ok()).unwrap_or(16);
     let epochs: u64 = args.next().and_then(|a| a.parse().ok()).unwrap_or(40);
 
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(4)
-        .build()
-        .map_err(|e| qstate::Error::ThreadPool(e.to_string()))?;
+    let pool =
+        rayon::ThreadPoolBuilder::new().num_threads(4).build().map_err(|e| qstate::Error::ThreadPool(e.to_string()))?;
     pool.install(|| body(runs, epochs))
 }
 
@@ -106,7 +104,7 @@ fn body(runs: u64, epochs: u64) -> Result<()> {
     // capability by actually signing with the stolen keys.
     let start = Instant::now();
     let full = SimConfig::new(4, 2, 2, 3)
-        .with_key_model(KeyModel::FullHybrid { params: SlhParams::Shake256f, prove_with_signatures: true })
+        .with_key_model(KeyModel::FullHybrid { suite: SignatureSuite::DEFAULT, prove_with_signatures: true })
         .with_seed(BASE_SEED);
     let r = run(&full)?;
     println!("== E. Real hybrid keys ({}) ==", full.label());
@@ -117,7 +115,7 @@ fn body(runs: u64, epochs: u64) -> Result<()> {
         start.elapsed()
     );
     let below_t = SimConfig::new(4, 2, 1, 6)
-        .with_key_model(KeyModel::FullHybrid { params: SlhParams::Shake256f, prove_with_signatures: true })
+        .with_key_model(KeyModel::FullHybrid { suite: SignatureSuite::DEFAULT, prove_with_signatures: true })
         .with_strategy(Strategy::AdaptiveGreedy)
         .with_seed(BASE_SEED);
     let cmp = run_with_baseline(&below_t)?;

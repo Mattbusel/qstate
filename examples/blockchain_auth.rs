@@ -14,9 +14,7 @@
 
 use std::time::Instant;
 
-use qstate::chain::{
-    AccountId, CHAIN_TX_CTX, Ledger, Payload, Receipt, Rejection, SignedTransaction, Transaction,
-};
+use qstate::chain::{AccountId, CHAIN_TX_CTX, Ledger, Payload, Receipt, Rejection, SignedTransaction, Transaction};
 use qstate::hash::to_hex;
 use qstate::policy::{Authorization, KeySet, KeySetTransition};
 use qstate::ratchet::{NodeKeyState, RotationStatement};
@@ -41,7 +39,10 @@ fn step(title: &str) {
 fn accept(label: &str, r: Result<Receipt, Rejection>) -> Receipt {
     match r {
         Ok(rc) => {
-            println!("  [accepted] {label}: nonce {} at height {}, signers {:?}", rc.nonce, rc.height, rc.approval.signers);
+            println!(
+                "  [accepted] {label}: nonce {} at height {}, signers {:?}",
+                rc.nonce, rc.height, rc.approval.signers
+            );
             rc
         }
         Err(e) => panic!("{label}: honest transaction rejected: {e}"),
@@ -99,7 +100,8 @@ fn main() -> qstate::Result<()> {
 
     step("1. Key generation: Alice's 3-of-5 committee, Bob's single key");
     let t0 = Instant::now();
-    let mut alice_nodes: Vec<NodeKeyState> = (0..5).map(|_| NodeKeyState::generate(P)).collect::<qstate::Result<_>>()?;
+    let mut alice_nodes: Vec<NodeKeyState> =
+        (0..5).map(|_| NodeKeyState::generate(P)).collect::<qstate::Result<_>>()?;
     let bob_node = NodeKeyState::generate(P)?;
     println!("  6 hybrid key pairs from fresh OS-random seeds in {:.1?}", t0.elapsed());
     for (i, n) in alice_nodes.iter().enumerate() {
@@ -108,7 +110,11 @@ fn main() -> qstate::Result<()> {
     let alice_ks0 = KeySet::new(0, 3, alice_nodes.iter().map(|n| n.public_key().clone()).collect())?;
     let bob_ks = KeySet::new(0, 1, vec![bob_node.public_key().clone()])?;
     println!("  alice key set: {alice_ks0:?}");
-    println!("  public key size {} bytes each, key set encoding {} bytes", qstate::keys::PUBLIC_KEY_LEN, alice_ks0.to_bytes().len());
+    println!(
+        "  public key size {} bytes each, key set encoding {} bytes",
+        qstate::keys::PUBLIC_KEY_LEN,
+        alice_ks0.to_bytes().len()
+    );
 
     step("2. Genesis");
     let mut ledger = Ledger::new(CHAIN);
@@ -175,7 +181,11 @@ fn main() -> qstate::Result<()> {
     accept("nonce n+1, now in order", ledger.apply(&second));
 
     let height = ledger.height();
-    let short_lived = SignedTransaction::sign(pay(&ledger, alice, bob, 5, height + 2), &alice_ks0, &signers(&alice_nodes, &[0, 3, 4]))?;
+    let short_lived = SignedTransaction::sign(
+        pay(&ledger, alice, bob, 5, height + 2),
+        &alice_ks0,
+        &signers(&alice_nodes, &[0, 3, 4]),
+    )?;
     ledger.advance_height(3)?;
     let label = format!("valid through height {}, submitted at height {}", height + 2, ledger.height());
     reject(&label, ledger.apply(&short_lived), |e| matches!(e, Rejection::Expired { .. }));
@@ -218,8 +228,11 @@ fn main() -> qstate::Result<()> {
             short(&st.new_fingerprint)
         );
     }
-    let transition =
-        KeySetTransition::from_rotations(&alice_ks0, &statements, pending.iter().map(|p| p.next_public_key().clone()).collect())?;
+    let transition = KeySetTransition::from_rotations(
+        &alice_ks0,
+        &statements,
+        pending.iter().map(|p| p.next_public_key().clone()).collect(),
+    )?;
     let alice_ks1 = transition.new_keyset().clone();
     let rotate_tx = Transaction {
         chain_id: CHAIN,
@@ -240,11 +253,7 @@ fn main() -> qstate::Result<()> {
     println!("  rotation transaction: {} bytes", rotation.encoded_len());
     accept("rotation signed by 3 current (epoch-0) keys", ledger.apply(&rotation));
     // Commit: every node erases its epoch-0 seed and key.
-    alice_nodes = alice_nodes
-        .into_iter()
-        .zip(pending)
-        .map(|(n, p)| n.commit(p))
-        .collect::<qstate::Result<_>>()?;
+    alice_nodes = alice_nodes.into_iter().zip(pending).map(|(n, p)| n.commit(p)).collect::<qstate::Result<_>>()?;
     println!("  nodes committed; epoch-0 seeds and keys zeroized. alice key set now {alice_ks1:?}");
 
     step("7. Mobile adversary after the rotation");
@@ -268,19 +277,24 @@ fn main() -> qstate::Result<()> {
     // It now also compromises node 2 at epoch 1: 2 stale (epoch-0) keys + 1 current key, 3 in total.
     let stolen2_now = NodeKeyState::new(MasterSeed::from_slice(alice_nodes[2].seed().expose_secret())?, 1, P);
     let theft1 = pay(&ledger, alice, bob, 700, FAR);
-    let mut mixed = SignedTransaction::new(theft1.clone(), vec![theft1.authorize(&alice_ks1, 2, stolen2_now.secret_key())?]);
+    let mut mixed =
+        SignedTransaction::new(theft1.clone(), vec![theft1.authorize(&alice_ks1, 2, stolen2_now.secret_key())?]);
     // The API refuses to sign for a key set the key is not in, so the attacker builds the
     // epoch-1 authorization messages by hand and signs them with the stolen epoch-0 keys.
     assert!(theft1.authorize(&alice_ks1, 0, stolen_states[0].secret_key()).is_err());
     for (i, s) in stolen_states.iter().enumerate() {
         let msg = alice_ks1.authorization_message(i as u8, &theft1.sighash());
-        mixed.auths.push(Authorization { signer_index: i as u8, sig: qstate::hybrid::sign(s.secret_key(), &msg, CHAIN_TX_CTX)? });
+        mixed.auths.push(Authorization {
+            signer_index: i as u8,
+            sig: qstate::hybrid::sign(s.secret_key(), &msg, CHAIN_TX_CTX)?,
+        });
     }
     reject("1 current key + 2 stolen epoch-0 keys", ledger.apply(&mixed), unauthorized);
     println!("  usable compromise window closed at the rotation: the adversary never held 3 keys of one epoch");
 
     step("8. Honest payment with the new keys (nodes 0, 3, 4)");
-    let pay2 = SignedTransaction::sign(pay(&ledger, alice, bob, 100, FAR), &alice_ks1, &signers(&alice_nodes, &[0, 3, 4]))?;
+    let pay2 =
+        SignedTransaction::sign(pay(&ledger, alice, bob, 100, FAR), &alice_ks1, &signers(&alice_nodes, &[0, 3, 4]))?;
     accept("epoch-1 payment", ledger.apply(&pay2));
     println!("  {}", balances(&ledger, alice, bob));
 

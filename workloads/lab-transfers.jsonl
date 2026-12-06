@@ -1,0 +1,12 @@
+# Lab-network workload (the format qstate-eval's workload.file and POST /api/v1/workload/upload read).
+# Synthetic data only. Items: {"type":"transfer","amount":N} | {"type":"data","bytes":N} | {"type":"data","hex":"..."}.
+# The qstate-ledger subset of workloads/schema.json is also accepted (id, expect, note are ignored);
+# other chains, rotations, signer selection, tampering and replays run in the adapters' evaluator:
+#   cargo run --release -p qstate-adapters --example load_workload -- workloads/payments-small.jsonl
+# Run on the lab: qstate-eval network --set workload.file=workloads/lab-transfers.jsonl
+{"type":"transfer","amount":250}
+{"type":"transfer","amount":1200}
+{"id":"lab-003","type":"transfer","amount":75,"expect":"authorized"}
+{"type":"data","bytes":256}
+{"type":"data","hex":"716c616220776f726b6c6f6164"}
+{"type":"transfer","amount":40}

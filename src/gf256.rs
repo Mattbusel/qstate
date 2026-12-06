@@ -227,11 +227,7 @@ mod tests {
     }
 
     fn ref_mul(t: &Tables, a: u8, b: u8) -> u8 {
-        if a == 0 || b == 0 {
-            0
-        } else {
-            t.exp[t.log[a as usize] as usize + t.log[b as usize] as usize]
-        }
+        if a == 0 || b == 0 { 0 } else { t.exp[t.log[a as usize] as usize + t.log[b as usize] as usize] }
     }
 
     fn ref_inv(t: &Tables, a: u8) -> u8 {

@@ -2,7 +2,7 @@
 //! refreshed distributed secret state.
 //!
 //! **Status: research software. Not audited, not for production use.** qstate composes standard
-//! primitives (FIPS 204 ML-DSA-87, FIPS 205 SLH-DSA-SHAKE-256f/s, FIPS 202 SHA-3/SHAKE256, Shamir
+//! primitives (FIPS 204 ML-DSA, FIPS 205 SLH-DSA, FIPS 202 SHA-3/SHAKE256, Shamir
 //! secret sharing, Herzberg-Jarecki-Krawczyk-Yung proactive refresh); it invents no new primitive.
 //! The signature algorithms come from the RustCrypto `ml-dsa` 0.1.2 and `slh-dsa` 0.2.0 crates,
 //! whose own READMEs state that they have never been independently audited. Quantum resistance is
@@ -26,6 +26,16 @@
 //! [`parallel`] runs batch signing and verification on rayon; [`sim`] is a mobile-adversary
 //! simulator over the real objects; [`hash`] is the single domain-separation encoder.
 //!
+//! # Signature suites
+//!
+//! Node keys default to the hybrid ML-DSA-87 + SLH-DSA-SHAKE-256f ([`SignatureSuite::DEFAULT`]).
+//! [`suite`] lists every other supported combination: any ML-DSA level (44, 65, 87) with any SLH-DSA
+//! parameter set (SHAKE or SHA2, 128/192/256, `s` or `f`), and each algorithm alone as a
+//! single-algorithm baseline. Every layer (keys, ratchet, policy, chain, parallel, sim) works with
+//! every suite, and every encoding carries the suite code. The optional `serde` feature (off by
+//! default) adds `Serialize`/`Deserialize` for public types only (suites travel as their string ids,
+//! keys and signatures as hex of their canonical encodings); no secret type implements them.
+//!
 //! # Quick start
 //!
 //! A 2-of-3 policy over three independent hybrid keys (run with `--release`: SLH-DSA signing is
@@ -33,11 +43,11 @@
 //!
 //! ```
 //! use qstate::policy::{self, KeySet};
-//! use qstate::{HybridSecretKey, SlhParams};
+//! use qstate::{HybridSecretKey, SignatureSuite};
 //!
 //! let ctx = b"qstate/doc-example"; // FIPS 204/205 context string, at most 255 bytes
 //! let sks = (0..3)
-//!     .map(|_| HybridSecretKey::generate(SlhParams::Shake256f))
+//!     .map(|_| HybridSecretKey::generate(SignatureSuite::DEFAULT))
 //!     .collect::<qstate::Result<Vec<_>>>()?;
 //! let keyset = KeySet::new(0, 2, sks.iter().map(|sk| sk.public_key().clone()).collect())?;
 //!
@@ -64,18 +74,22 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod error;
-pub mod hash;
-pub mod gf256;
-pub mod shamir;
-pub mod proactive;
-pub mod keys;
-pub mod hybrid;
-pub mod ratchet;
-pub mod policy;
-pub mod parallel;
 pub mod chain;
+pub mod error;
+pub mod gf256;
+pub mod hash;
+pub mod hybrid;
+pub mod keys;
+pub mod parallel;
+pub mod policy;
+pub mod proactive;
+pub mod ratchet;
+pub mod shamir;
 pub mod sim;
+pub mod suite;
+
+#[cfg(feature = "serde")]
+mod serde_hex;
 
 pub use error::{Error, Result};
 pub use hybrid::{HybridSignature, sign, verify};
@@ -83,3 +97,4 @@ pub use keys::{HybridPublicKey, HybridSecretKey, MasterSeed, SlhParams};
 pub use proactive::Committee;
 pub use ratchet::{NodeKeyState, RotationStatement};
 pub use shamir::{Params, Share};
+pub use suite::{MlDsaLevel, SignatureSuite, SlhDsaParams};

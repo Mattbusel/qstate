@@ -33,8 +33,7 @@ fn batch_verify_scaling(c: &mut Criterion) {
         let chunk: Vec<&[u8]> = msgs[k * per_key..(k + 1) * per_key].iter().map(|m| m.as_slice()).collect();
         sigs.extend(parallel::batch_sign_seeded(sk, &chunk, CTX, 1000 + k as u64).expect("sign"));
     }
-    let jobs: Vec<VerifyJob<'_>> =
-        (0..BATCH).map(|i| (&pks[i / per_key], msgs[i].as_slice(), CTX, &sigs[i])).collect();
+    let jobs: Vec<VerifyJob<'_>> = (0..BATCH).map(|i| (&pks[i / per_key], msgs[i].as_slice(), CTX, &sigs[i])).collect();
     assert!(parallel::batch_verify_all(&jobs));
 
     let mut g = c.benchmark_group("batch_verify_96_hybrid_256f");

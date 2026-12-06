@@ -254,7 +254,9 @@ impl Msg {
     fn encode(&self) -> Zeroizing<Vec<u8>> {
         let w = match self {
             Msg::AnnounceKeySet { keyset } => Wire::new(1, 5 + keyset.len()).bytes(keyset),
-            Msg::DealCustody { epoch, participants } => Wire::new(2, 13 + participants.len()).u64(*epoch).bytes(participants),
+            Msg::DealCustody { epoch, participants } => {
+                Wire::new(2, 13 + participants.len()).u64(*epoch).bytes(participants)
+            }
             Msg::RefreshStart { round, epoch, dealers } => {
                 Wire::new(3, 21 + dealers.len()).u64(*round).u64(*epoch).bytes(dealers)
             }
@@ -279,20 +281,19 @@ impl Msg {
             Msg::Hello { pk, keygen_us } => Wire::new(40, 13 + pk.len()).bytes(pk).u64(*keygen_us),
             Msg::CustodyReady { epoch } => Wire::new(41, 9).u64(*epoch),
             Msg::RefreshDone { round, epoch, compute_us } => Wire::new(42, 25).u64(*round).u64(*epoch).u64(*compute_us),
-            Msg::SignResponse { req, auth, sign_us } => Wire::new(43, 21 + auth.len()).u64(*req).bytes(auth).u64(*sign_us),
+            Msg::SignResponse { req, auth, sign_us } => {
+                Wire::new(43, 21 + auth.len()).u64(*req).bytes(auth).u64(*sign_us)
+            }
             Msg::SignRefused { req, reason } => Wire::new(44, 13 + reason.len()).u64(*req).bytes(reason.as_bytes()),
-            Msg::RotationProposal { statement, pk, prepare_us } => Wire::new(45, 19 + statement.len() + pk.len())
-                .bytes(statement)
-                .bytes(pk)
-                .u64(*prepare_us),
+            Msg::RotationProposal { statement, pk, prepare_us } => {
+                Wire::new(45, 19 + statement.len() + pk.len()).bytes(statement).bytes(pk).u64(*prepare_us)
+            }
             Msg::Committed { epoch, fingerprint, commit_us } => {
                 Wire::new(46, 21 + fingerprint.len()).u64(*epoch).bytes(fingerprint).u64(*commit_us)
             }
-            Msg::Recovered { epoch, fingerprint, shares_used, compute_us } => Wire::new(47, 22 + fingerprint.len())
-                .u64(*epoch)
-                .bytes(fingerprint)
-                .u8(*shares_used)
-                .u64(*compute_us),
+            Msg::Recovered { epoch, fingerprint, shares_used, compute_us } => {
+                Wire::new(47, 22 + fingerprint.len()).u64(*epoch).bytes(fingerprint).u8(*shares_used).u64(*compute_us)
+            }
             Msg::Leak { share, seed, key_epoch } => {
                 Wire::new(48, 18 + share.len() + seed.len()).bytes(share).bytes(seed).u64(*key_epoch)
             }
@@ -415,7 +416,9 @@ fn group_contributions<'a>(
     for &d in dealers {
         let items = inbox.get(&d).ok_or_else(|| format!("no contribution from dealer {d}"))?;
         for (owner, z) in items {
-            let slot = per_owner.get_mut(owner).ok_or_else(|| format!("dealer {d} sent a contribution for unknown sharing {owner}"))?;
+            let slot = per_owner
+                .get_mut(owner)
+                .ok_or_else(|| format!("dealer {d} sent a contribution for unknown sharing {owner}"))?;
             if slot.last().is_some_and(|prev| prev.dealer() == d) {
                 return Err(format!("dealer {d} sent two contributions for sharing {owner}"));
             }
@@ -493,7 +496,11 @@ impl Node {
     /// Returns true when the node should stop.
     fn handle(&mut self, from: u8, msg: Msg) -> Res<bool> {
         if msg.is_control() && from != COORDINATOR {
-            return Err(format!("refused {} from node {from}: control messages come only from the coordinator", msg.kind()).into());
+            return Err(format!(
+                "refused {} from node {from}: control messages come only from the coordinator",
+                msg.kind()
+            )
+            .into());
         }
         match msg {
             Msg::AnnounceKeySet { keyset } => {
@@ -596,7 +603,11 @@ impl Node {
                 let t0 = Instant::now();
                 let new = old.commit(pending)?; // the old seed and key are erased here
                 let commit_us = us(t0.elapsed());
-                self.to_coord(Msg::Committed { epoch: new.epoch(), fingerprint: new.fingerprint().to_vec(), commit_us });
+                self.to_coord(Msg::Committed {
+                    epoch: new.epoch(),
+                    fingerprint: new.fingerprint().to_vec(),
+                    commit_us,
+                });
                 self.keys = Some(new);
                 self.keyset = Some(ks);
             }
@@ -622,7 +633,10 @@ impl Node {
             Msg::RecoverHelp { owner, to } => {
                 // A custody share of `owner`'s seed is released only to `owner` itself.
                 if to != owner {
-                    return Err(format!("refused to send node {owner}'s custody share to node {to}: only its owner may receive it").into());
+                    return Err(format!(
+                        "refused to send node {owner}'s custody share to node {to}: only its owner may receive it"
+                    )
+                    .into());
                 }
                 let share = self.custody.get(&owner).ok_or("no custody share for that owner")?.to_bytes();
                 self.net.send(self.id, to, &Msg::RecoveryShare { owner, share });
@@ -642,9 +656,10 @@ impl Node {
     }
 
     fn try_finish_deal(&mut self, epoch: u64) {
-        let ready = self.deals.get(&epoch).is_some_and(|d| {
-            d.participants.as_ref().is_some_and(|p| p.iter().all(|o| d.received.contains_key(o)))
-        });
+        let ready = self
+            .deals
+            .get(&epoch)
+            .is_some_and(|d| d.participants.as_ref().is_some_and(|p| p.iter().all(|o| d.received.contains_key(o))));
         if !ready {
             return;
         }
@@ -669,7 +684,8 @@ impl Node {
         let owners: Vec<u8> = self.custody.keys().copied().collect();
         // Exactly one contribution from every announced dealer for every sharing, nothing else, so
         // every node applies the same dealer set to every sharing.
-        let per_owner = group_contributions(&dealers, &r.inbox, &owners).map_err(|e| format!("refresh round {round}: {e}"))?;
+        let per_owner =
+            group_contributions(&dealers, &r.inbox, &owners).map_err(|e| format!("refresh round {round}: {e}"))?;
         // Validate every owner's contribution set before touching any share (all or nothing).
         for (&owner, share) in &self.custody {
             validate_refresh(share, &per_owner[&owner])?;
@@ -705,9 +721,10 @@ impl Node {
 
     fn try_finish_recovery(&mut self) -> Res<()> {
         let ready = self.keyset.is_some()
-            && self.recovery.as_ref().is_some_and(|r| {
-                r.helpers.as_ref().is_some_and(|h| h.iter().all(|x| r.shares.contains_key(x)))
-            });
+            && self
+                .recovery
+                .as_ref()
+                .is_some_and(|r| r.helpers.as_ref().is_some_and(|h| h.iter().all(|x| r.shares.contains_key(x))));
         if !ready {
             return Ok(());
         }
@@ -838,7 +855,12 @@ impl Coordinator {
 
     /// Receive until `count` messages satisfy `pick`; returns (sender, value, arrival time) in
     /// arrival order. A node error aborts the demo.
-    fn collect<V>(&mut self, what: &str, count: usize, mut pick: impl FnMut(u8, Msg) -> Option<V>) -> Vec<(u8, V, Instant)> {
+    fn collect<V>(
+        &mut self,
+        what: &str,
+        count: usize,
+        mut pick: impl FnMut(u8, Msg) -> Option<V>,
+    ) -> Vec<(u8, V, Instant)> {
         let mut out = Vec::with_capacity(count);
         while out.len() < count {
             let frame = self
@@ -938,7 +960,8 @@ impl Coordinator {
                     node_sign.push((from, from_us(sign_us)));
                     let v0 = Instant::now();
                     let auth = Authorization::from_bytes(&bytes).expect("authorization encoding");
-                    let ok = auth.signer_index == from - 1 && keyset.verify_authorization(&sighash, CHAIN_TX_CTX, &auth);
+                    let ok =
+                        auth.signer_index == from - 1 && keyset.verify_authorization(&sighash, CHAIN_TX_CTX, &auth);
                     filter += v0.elapsed();
                     assert!(ok, "node {from} sent an invalid authorization");
                     if auths.len() < t {
@@ -959,7 +982,8 @@ impl Coordinator {
     /// complying node would answer with something else, or its target would report a stray share.
     fn expect_refusal(&mut self, as_from: u8, to: u8, msg: &Msg) -> String {
         assert!(self.net.send(as_from, to, msg), "node {to} unreachable");
-        let frame = self.rx.recv_timeout(TIMEOUT).unwrap_or_else(|_| panic!("timed out waiting for node {to}'s refusal"));
+        let frame =
+            self.rx.recv_timeout(TIMEOUT).unwrap_or_else(|_| panic!("timed out waiting for node {to}'s refusal"));
         let (from, _, reply) = open(&frame).unwrap_or_else(|e| panic!("undecodable frame at coordinator: {e}"));
         match reply {
             Msg::Error { what } if from == to && what.starts_with("refused") => what,
@@ -1133,7 +1157,8 @@ fn forge(tx: Transaction, keyset: &KeySet, stolen: &[(u8, &NodeKeyState)]) -> Re
     for (node, keys) in stolen {
         let i = node - 1;
         let msg = keyset.authorization_message(i, &tx.sighash());
-        auths.push(Authorization { signer_index: i, sig: qstate::hybrid::sign(keys.secret_key(), &msg, CHAIN_TX_CTX)? });
+        auths
+            .push(Authorization { signer_index: i, sig: qstate::hybrid::sign(keys.secret_key(), &msg, CHAIN_TX_CTX)? });
     }
     Ok(SignedTransaction::new(tx, auths))
 }
@@ -1266,7 +1291,11 @@ fn main() -> Res<()> {
         short(fp),
         c.custody_epoch
     );
-    println!("  recovery: {:.1?} end to end, {:.1?} reconstruct + keygen on the node", t0.elapsed(), from_us(*compute_us));
+    println!(
+        "  recovery: {:.1?} end to end, {:.1?} reconstruct + keygen on the node",
+        t0.elapsed(),
+        from_us(*compute_us)
+    );
     let d = c.deal_custody(false);
     println!("  custody re-dealt to all {N} nodes at custody epoch {} in {d:.1?}", c.custody_epoch);
     c.refresh_rounds(2);
@@ -1452,7 +1481,8 @@ mod tests {
         // remaining four (>= t), which is how the sharing used to be corrupted silently.
         let mut missing = inbox_for(1, &dealers, &owners);
         missing.get_mut(&5).unwrap().retain(|(o, _)| *o != 4);
-        let share = shamir::split(&[1u8; SEED_LEN], &Node::params(), &mut ChaCha20Rng::from_seed([4; 32])).unwrap().remove(0);
+        let share =
+            shamir::split(&[1u8; SEED_LEN], &Node::params(), &mut ChaCha20Rng::from_seed([4; 32])).unwrap().remove(0);
         let four: Vec<&ZeroShare> = missing.values().flatten().filter(|(o, _)| *o == 4).map(|(_, z)| z).collect();
         assert_eq!(four.len(), 4);
         assert!(validate_refresh(&share, &four).is_ok());

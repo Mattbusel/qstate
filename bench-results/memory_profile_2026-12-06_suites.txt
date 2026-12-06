@@ -1,0 +1,91 @@
+# Output of: CARGO_BUILD_JOBS=4 cargo run --release -q -p qstate --example memory_profile
+# Recorded 2026-12-06T01:06:07-05:00 on the bench machine described in SUMMARY.md (shared desktop; timings are single-run readings).
+# Re-recorded after the SignatureSuite generalization (enum dispatch over every ML-DSA / SLH-DSA parameter set).
+# Encoded sizes are unchanged from memory_profile_2026-12-05.txt. In-memory key types grew by 8 bytes (enum tags),
+# KeySet decoding now allocates its member Vec once (exact capacity), and hybrid signing holds the encoded ML-DSA
+# signature on the heap (not the stack) while SLH-DSA signs, which raises that row's peak by one ML-DSA signature.
+# rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+qstate memory profile (sizes in bytes)
+
+== Encoded sizes (measured from real objects unless marked as a type size)
+  ML-DSA-87 verifying key                                         2592
+  ML-DSA-87 signature                                             4627
+  ML-DSA-87 expanded signing key (FIPS 204 skEncode, type size)      4896
+  SLH-DSA-SHAKE-256f/256s verifying key                             64
+  SLH-DSA-SHAKE-256f signature                                   49856
+  SLH-DSA-SHAKE-256s signature                                   29792
+  hybrid public key encoding                                      2658
+  hybrid signature encoding, 256f                                54485
+  hybrid signature encoding, 256s                                34421
+  master seed (the only per-node secret that is stored/shared)        32
+  Shamir share of a 32-byte seed (encoding)                         46
+  refresh contribution (ZeroShare encoding)                         46
+  rotation statement                                                82
+  key set 3-of-5 encoding                                        13301
+  key set transition, 5 members                                  13342
+  authorization (index + hybrid signature, 256f)                 54486
+  transfer transaction body                                        106
+  signed transfer, 3-of-5, 256f                                 163582
+  rotation transaction body, 5 members                           13412
+  signed rotation, 3-of-5, 256f                                 176888
+  signed transfer, single key (static-key baseline), 256f        54602
+
+== In-memory type sizes (inline part only; heap parts are below)
+  HybridSecretKey                                                  192
+  HybridPublicKey                                                  184
+  NodeKeyState                                                     208
+  MasterSeed (boxed)                                                 8
+  HybridSignature                                                   56
+  ml_dsa::SigningKey<MlDsa87>                                       64
+  ml_dsa::VerifyingKey<MlDsa87>                                     48
+  slh_dsa::SigningKey<Shake256f>                                   128
+  slh_dsa::Signature<Shake256f> (built on the stack when signing)     49856
+  slh_dsa::Signature<Shake256s> (built on the stack when signing)     29792
+
+== Heap: operation                                              retained       peak  allocs
+  keygen from seed, SLH-DSA-SHAKE-256f (= key retained)          255250     255250      36
+  hybrid sign, SLH-DSA-SHAKE-256f (retained = the signature)      54483      93202       7
+  hybrid verify, SLH-DSA-SHAKE-256f                                   0       9311       3
+  signature encode + decode, SLH-DSA-SHAKE-256f                   54483     108968       3
+  public key decode (lazy), SLH-DSA-SHAKE-256f (= retained)        2658       2658       2
+    + first-use ML-DSA expansion, SLH-DSA-SHAKE-256f              73856      73856      10
+  ratchet evolve (old state erased), SLH-DSA-SHAKE-256f               0     255282      37
+  keygen from seed, SLH-DSA-SHAKE-256s (= key retained)          255250     255250      36
+  hybrid sign, SLH-DSA-SHAKE-256s (retained = the signature)      34419      53714       7
+  hybrid verify, SLH-DSA-SHAKE-256s                                   0       9311       3
+  signature encode + decode, SLH-DSA-SHAKE-256s                   34419      68840       3
+  public key decode (lazy), SLH-DSA-SHAKE-256s (= retained)        2658       2658       2
+    + first-use ML-DSA expansion, SLH-DSA-SHAKE-256s              73856      73856      10
+  ratchet evolve (old state erased), SLH-DSA-SHAKE-256s               0     255282      37
+  key set 3-of-5 (5 public keys cloned)                          383490     397095      59
+  threshold verify 3-of-5, sequential                                 3       9604      14
+  ledger validate signed transfer 3-of-5 (rayon)                      3      28811      15
+  signed transfer encode + decode                                163641     327223      12
+  ledger apply signed transfer 3-of-5 (rayon)                         3      28811      16
+  (hostile input below: 677918 bytes)
+  decode hostile 255-member rotation tx (= retained)             724710    1419951     514
+    + ledger validate (rejected: unknown account)                     0          0       0
+    + expand all 255 ML-DSA keys (eager decoding did this)     18833280   18833280    2550
+  Shamir split 32 B, 2-of-3 (= shares retained)                     216        248       5
+  Shamir reconstruct 32 B, 2-of-3                                    32         68       4
+  refresh round n=3, 1-thread rayon pool                              0       1592      27
+  refresh round n=3, global rayon pool                                0       1920      29
+  Shamir split 32 B, 3-of-5 (= shares retained)                     360        424       7
+  Shamir reconstruct 32 B, 3-of-5                                    32         86       4
+  refresh round n=5, 1-thread rayon pool                            -96       3280      49
+  refresh round n=5, global rayon pool                                0       3800      55
+  Shamir split 32 B, 4-of-7 (= shares retained)                     504        600       9
+  Shamir reconstruct 32 B, 4-of-7                                    32        104       4
+  refresh round n=7, 1-thread rayon pool                            -32       6160      79
+  refresh round n=7, global rayon pool                                0       6328      89
+  Shamir split 32 B, 6-of-10 (= shares retained)                    720        880      12
+  Shamir reconstruct 32 B, 6-of-10                                   32        140       4
+  refresh round n=10, 1-thread rayon pool                          -192      12160     141
+  refresh round n=10, global rayon pool                               0      12160     155
+  Shamir split 32 B, 9-of-16 (= shares retained)                   1152       1408      18
+  Shamir reconstruct 32 B, 9-of-16                                   32        194       4
+  refresh round n=16, 1-thread rayon pool                             0      30208     315
+  refresh round n=16, global rayon pool                               0      30208     341
+
+  process heap high-water mark (whole run): 26003136 bytes

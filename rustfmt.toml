@@ -1,0 +1,4 @@
+# The code base was written to a 120-column width with rustfmt's "Max" small-item heuristics;
+# these two settings (both stable) keep `cargo fmt` close to that style. CI runs `cargo fmt --all --check`.
+max_width = 120
+use_small_heuristics = "Max"

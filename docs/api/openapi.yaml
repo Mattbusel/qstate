@@ -1,0 +1,1198 @@
+openapi: 3.1.0
+info:
+  title: qstate lab network API
+  version: 0.1.0
+  summary: Public REST API of the qstate-node coordinator (lab and Docker modes).
+  description: |
+    Experimental research software. Not audited. Not production-certified.
+
+    The coordinator drives a network of `n` nodes (each with its own evolving ML-DSA / SLH-DSA key),
+    authorizes synthetic transactions `t`-of-`n` against `qstate::chain::Ledger`, refreshes Shamir
+    custody shares (HJKY), rotates the key set every `K` refreshes, and hosts a simulated adversary.
+    Every adversary result is a simulated operational attack (classical simulation; no quantum
+    cryptanalysis performed).
+
+    Responses carry public data only (node ids, epochs, fingerprints, counts, timings, outcomes).
+    Seeds, custody shares, commitment salts and signing keys never appear in any response, event or
+    log line; a test (`crates/qstate-node/tests/secret_leak.rs`) enforces this.
+
+    Errors use HTTP status codes with a JSON body `{"error": "..."}`. `503` means the network is not
+    set up yet, `409` means the request conflicts with the network state (for example a crashed node,
+    fewer than `t` helpers, a structural config change outside a reset).
+
+    There is no authentication: bind the API to localhost (the default) or a network you control.
+    Browser protections: the `Host` header must name an allowed host (`localhost`, `127.0.0.1`,
+    `[::1]`, plus `QSTATE_ALLOWED_HOSTS`), and a state-changing request (POST, PUT) is refused with
+    `403` if its `Origin` is another origin or `Sec-Fetch-Site` says another site, and with `415` if
+    it uses `text/plain`, `application/x-www-form-urlencoded` or `multipart/form-data`. Clients
+    without these headers (CLI, scripts) are unaffected. `/api/v1/events` serves at most 64
+    concurrent streams (`503` beyond) and replays at most 500 events.
+
+    This file lists every route the server registers, and nothing else; a test checks both
+    directions.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8080
+    description: Default lab / Docker address
+tags:
+  - name: meta
+  - name: config
+  - name: network
+  - name: transactions
+  - name: adversary
+  - name: metrics
+  - name: evaluation
+    description: |
+      Evaluation runs (qstate-eval) and their reports. A run starts the `qstate-eval` binary as a
+      child process (one run at a time) and writes `results.json`, `report.md`, `report.html`,
+      `config.toml` and one CSV / JSON file per table into the reports directory
+      (`--reports-dir` / `QSTATE_REPORTS_DIR`). Reports hold public data only.
+paths:
+  /:
+    get:
+      tags: [meta]
+      summary: Live dashboard (HTML; web/dashboard/index.html compiled into the binary).
+      description: |
+        Node grid, live event feed, simulated adversary (with the honesty label), throughput and
+        latency over time, bytes on the wire, parameter panel, simulation and benchmark runs, report
+        downloads. No build step and no external assets; served with a Content-Security-Policy that
+        allows only same-origin scripts, styles and connections. It reads this API like any other
+        client and shows public data only.
+      operationId: dashboard
+      responses:
+        '200':
+          description: The dashboard page.
+          content:
+            text/html:
+              schema: {type: string}
+  /dashboard/app.js:
+    get:
+      tags: [meta]
+      summary: Dashboard script (web/dashboard/app.js; plain JavaScript, no build step).
+      operationId: dashboardScript
+      responses:
+        '200':
+          description: JavaScript.
+          content:
+            text/javascript:
+              schema: {type: string}
+  /dashboard/style.css:
+    get:
+      tags: [meta]
+      summary: Dashboard stylesheet (web/dashboard/style.css; light and dark themes).
+      operationId: dashboardStyle
+      responses:
+        '200':
+          description: CSS.
+          content:
+            text/css:
+              schema: {type: string}
+  /api/v1/health:
+    get:
+      tags: [meta]
+      summary: Liveness and network phase.
+      operationId: health
+      responses:
+        '200':
+          description: Always 200 while the process serves.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+                  phase: {$ref: '#/components/schemas/Phase'}
+                  mode: {type: string, enum: [lab, distributed]}
+                  notice: {type: string}
+  /api/v1/openapi.yaml:
+    get:
+      tags: [meta]
+      summary: This document.
+      operationId: openapi
+      responses:
+        '200':
+          description: OpenAPI 3.1 YAML.
+          content:
+            application/yaml:
+              schema: {type: string}
+  /api/v1/config:
+    get:
+      tags: [config]
+      summary: Current configuration.
+      operationId: getConfig
+      responses:
+        '200':
+          description: Configuration.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Config'}
+    put:
+      tags: [config]
+      summary: Change live configuration (JSON merge patch, RFC 7396).
+      description: |
+        Applies immediately: refresh interval, rotation period, signing fan-out, latency / jitter /
+        loss (pushed to every node), adversary schedule and capabilities. Changing `network.nodes`,
+        `network.threshold`, `network.suite`, `network.chain_id`, `network.initial_balance` or
+        `resources` returns 409: use `POST /api/v1/network/reset`. `null` restores a field's default.
+      operationId: putConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfigPatch'}
+            example: {network: {refresh_interval_ms: 250}, latency: {mean_ms: 5, jitter_ms: 2, loss: 0.01}}
+      responses:
+        '200':
+          description: The new configuration.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Config'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v1/network:
+    get:
+      tags: [network]
+      summary: Network status.
+      operationId: getNetwork
+      responses:
+        '200':
+          description: Status.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NetworkView'}
+  /api/v1/network/reset:
+    post:
+      tags: [network]
+      summary: Set up a new network (new keys, ledger, custody; metrics and adversary cleared).
+      description: |
+        Body is a configuration merge patch; the shorthand keys `nodes`, `threshold`, `suite`,
+        `refresh_interval_ms`, `rotation_every_refreshes`, `chain_id`, `sign_fanout`, `initial_balance`
+        may also be given at the top level. In Docker mode `nodes` cannot exceed the number of
+        registered node containers (scale the `node` service first). Returns after setup.
+      operationId: resetNetwork
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/ConfigPatch'}
+                - type: object
+                  properties:
+                    nodes: {type: integer, minimum: 1, maximum: 128}
+                    threshold: {type: integer, minimum: 1}
+                    suite: {$ref: '#/components/schemas/SuiteId'}
+                    refresh_interval_ms: {type: integer, minimum: 0}
+                    rotation_every_refreshes: {type: integer, minimum: 0}
+                    chain_id: {type: integer}
+                    sign_fanout: {type: string, enum: [all, threshold]}
+                    initial_balance: {type: integer}
+            example: {nodes: 7, threshold: 4, suite: mldsa65, refresh_interval_ms: 500}
+      responses:
+        '200':
+          description: The new network.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NetworkView'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/nodes:
+    get:
+      tags: [network]
+      summary: Every node.
+      operationId: listNodes
+      responses:
+        '200':
+          description: Nodes by id.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/NodeInfo'}
+  /api/v1/nodes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/NodeId'
+    get:
+      tags: [network]
+      summary: One node and its live counters (traffic it sent, its process usage).
+      operationId: getNode
+      responses:
+        '200':
+          description: Node.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node: {$ref: '#/components/schemas/NodeInfo'}
+                  stats:
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        properties:
+                          id: {type: integer}
+                          session: {type: integer}
+                          crashed: {type: boolean}
+                          traffic:
+                            type: object
+                            additionalProperties: {$ref: '#/components/schemas/KindStats'}
+                          process: {$ref: '#/components/schemas/ProcessStats'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v1/nodes/{id}/crash:
+    parameters:
+      - $ref: '#/components/parameters/NodeId'
+    post:
+      tags: [network]
+      summary: Simulated crash (the node wipes its memory and refuses work until recovered).
+      operationId: crashNode
+      responses:
+        '200':
+          description: Crashed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node: {type: integer}
+                  alive: {type: array, items: {type: integer}}
+                  can_sign: {type: boolean}
+                  can_refresh: {type: boolean}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/nodes/{id}/recover:
+    parameters:
+      - $ref: '#/components/parameters/NodeId'
+    post:
+      tags: [network]
+      summary: Rebuild a crashed node's seed from at least t helpers' current custody shares.
+      description: |
+        Helpers send their shares (with their commitment salts) directly to the recovering node; the
+        node checks each against the commitment the helper published, reconstructs, and accepts only if
+        the key matches its entry in the current key set. 409 when fewer than t alive nodes hold
+        current custody shares (liveness lost for that node).
+      operationId: recoverNode
+      responses:
+        '200':
+          description: Recovered.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node: {type: integer}
+                  key_epoch: {type: integer}
+                  fingerprint: {type: string}
+                  helpers: {type: array, items: {type: integer}}
+                  shares_used: {type: integer}
+                  commitments_checked: {type: integer}
+                  latency_ms: {type: number}
+                  custody_redealt: {type: boolean}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+  /api/v1/nodes/{id}/compromise:
+    parameters:
+      - $ref: '#/components/parameters/NodeId'
+    post:
+      tags: [adversary]
+      summary: Simulated compromise (memory read) of a node; returns what the adversary can now do.
+      description: |
+        Simulated operational attack (classical simulation; no quantum cryptanalysis performed).
+        The node reports public metadata of what was read; in lab mode the adversary also copies the
+        secrets in-process (never over a wire) to prove reconstruction and signing capability.
+      operationId: compromiseNode
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                capabilities:
+                  type: array
+                  items: {$ref: '#/components/schemas/Capability'}
+      responses:
+        '200':
+          description: Capture and assessment.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  label: {type: string}
+                  capture: {$ref: '#/components/schemas/CaptureRecord'}
+                  assessment: {$ref: '#/components/schemas/Assessment'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/epochs:
+    get:
+      tags: [network]
+      summary: Key and custody epochs and their history.
+      operationId: getEpochs
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Epochs.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key_epoch: {type: integer}
+                  custody_epoch: {type: integer}
+                  refresh_rounds: {type: integer}
+                  refreshes_since_rotation: {type: integer}
+                  rotations: {type: integer}
+                  refresh_interval_ms: {type: integer}
+                  rotation_every_refreshes: {type: integer}
+                  custody_to_key_epoch:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        custody_epoch: {type: integer}
+                        key_epoch: {type: integer}
+                  history:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ts_ms: {type: integer}
+                        kind: {type: string, enum: [refresh, rotation, custody-deal]}
+                        key_epoch: {type: integer}
+                        custody_epoch: {type: integer}
+                        latency_ms: {type: number}
+  /api/v1/epochs/refresh:
+    post:
+      tags: [network]
+      summary: Run one custody refresh round now (then any due rotation / scheduled compromise).
+      operationId: refreshNow
+      responses:
+        '200':
+          description: Round result.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  round: {type: integer}
+                  custody_epoch_from: {type: integer}
+                  custody_epoch_to: {type: integer}
+                  dealers: {type: array, items: {type: integer}}
+                  latency_ms: {type: number}
+                  stale_nodes: {type: array, items: {type: integer}}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/epochs/rotate:
+    post:
+      tags: [network]
+      summary: Rotate the key set now (needs every node alive).
+      operationId: rotateNow
+      responses:
+        '200':
+          description: Rotation result.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key_epoch_from: {type: integer}
+                  key_epoch_to: {type: integer}
+                  keyset_fingerprint: {type: string}
+                  signers: {type: array, items: {type: integer}}
+                  tx_bytes: {type: integer}
+                  latency_ms: {type: number}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/transactions:
+    get:
+      tags: [transactions]
+      summary: Most recent transaction verdicts (newest last).
+      operationId: listTransactions
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TxRecord'}
+    post:
+      tags: [transactions]
+      summary: Submit one synthetic transaction (authorized t-of-n, applied to the ledger).
+      description: |
+        `transfer` moves `amount` from the network treasury to the synthetic payee; `data` records
+        `bytes` synthetic bytes or exactly `hex`; `replay` resubmits a stored signed transaction
+        unchanged (the ledger rejects it: nonce / key-set epoch replay protection). An empty body is a
+        transfer of 1.
+      operationId: submitTransaction
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TxRequest'}
+            examples:
+              transfer: {value: {type: transfer, amount: 5}}
+              data: {value: {type: data, bytes: 256}}
+              replay: {value: {type: replay, seq: 1}}
+      responses:
+        '200':
+          description: Verdict (`authorized`, `rejected` by the ledger, or `failed` to collect t authorizations).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TxRecord'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/workload:
+    get:
+      tags: [transactions]
+      summary: Workload progress.
+      operationId: getWorkload
+      responses:
+        '200':
+          description: Status.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkloadStatus'}
+  /api/v1/workload/start:
+    post:
+      tags: [transactions]
+      summary: Start a workload (stops a running one).
+      operationId: startWorkload
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkloadStart'}
+            example: {count: 500, rate_per_s: 20, payload: data, payload_bytes: 512}
+      responses:
+        '200':
+          description: Started.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkloadStatus'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v1/workload/stop:
+    post:
+      tags: [transactions]
+      summary: Stop the running workload.
+      operationId: stopWorkload
+      responses:
+        '200':
+          description: Status after stopping.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkloadStatus'}
+  /api/v1/workload/upload:
+    post:
+      tags: [transactions]
+      summary: Upload a synthetic workload (JSON Lines); run it with `source = uploaded`.
+      description: |
+        One object per line: `{"type":"transfer","amount":5}`, `{"type":"data","bytes":256}` or
+        `{"type":"data","hex":"00ff"}`. Blank lines and lines starting with `#` are ignored. At most
+        100,000 items; data payloads at most 65,536 bytes.
+      operationId: uploadWorkload
+      requestBody:
+        required: true
+        content:
+          application/x-ndjson:
+            schema: {type: string}
+      responses:
+        '200':
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: integer}
+        '400': {$ref: '#/components/responses/Error'}
+  /api/v1/ledger:
+    get:
+      tags: [transactions]
+      summary: Ledger state (synthetic authorization state machine, not a blockchain).
+      operationId: getLedger
+      responses:
+        '200':
+          description: Ledger.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chain_id: {type: integer}
+                  height: {type: integer}
+                  state_root: {type: string}
+                  accounts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        account: {type: string}
+                        role: {type: string}
+                        balance: {type: integer}
+                        nonce: {type: integer}
+                        key_epoch: {type: integer}
+                        threshold: {type: integer}
+                        members: {type: integer}
+                        keyset_fingerprint: {type: string}
+                  replayable_signed_transactions: {type: array, items: {type: integer}}
+                  note: {type: string}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/adversary:
+    get:
+      tags: [adversary]
+      summary: Simulated adversary state, latest assessment, signing windows, captures.
+      operationId: getAdversary
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Adversary view.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdversaryView'}
+  /api/v1/adversary/reset:
+    post:
+      tags: [adversary]
+      summary: Forget every capture (nodes unchanged).
+      operationId: resetAdversary
+      responses:
+        '200':
+          description: Empty adversary view.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdversaryView'}
+  /api/v1/metrics:
+    get:
+      tags: [metrics]
+      summary: Latency summaries (p50 / p95 / p99 from raw samples), throughput, bytes, process usage.
+      operationId: getMetrics
+      responses:
+        '200':
+          description: Metrics.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Metrics'}
+  /api/v1/metrics/samples:
+    get:
+      tags: [metrics]
+      summary: Raw latency samples in microseconds, per series, in recording order (paged).
+      operationId: getSamples
+      parameters:
+        - name: series
+          in: query
+          required: false
+          description: One series (e.g. tx_latency); all if absent.
+          schema: {type: string}
+        - name: offset
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: limit
+          in: query
+          required: false
+          description: Samples per series in this page (at most 1000000, the per-series cap).
+          schema: {type: integer, minimum: 0, maximum: 1000000, default: 1000000}
+      responses:
+        '200':
+          description: Samples.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  unit: {type: string, const: microseconds}
+                  offset: {type: integer}
+                  limit: {type: integer}
+                  total:
+                    type: object
+                    description: Samples recorded per series (page through with offset).
+                    additionalProperties: {type: integer}
+                  series:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: {type: integer}
+  /api/v1/events:
+    get:
+      tags: [metrics]
+      summary: Server-sent events (public events only, fingerprints never secrets).
+      description: |
+        `text/event-stream`. Each event has `event: <type>`, `id: <seq>` and `data: <Event JSON>`.
+        `replay=N` first sends the last N events (up to 2000) kept in memory.
+      operationId: streamEvents
+      parameters:
+        - name: replay
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 2000}
+      responses:
+        '200':
+          description: Event stream.
+          content:
+            text/event-stream:
+              schema: {$ref: '#/components/schemas/Event'}
+  /api/v1/sim/run:
+    post:
+      tags: [evaluation]
+      summary: Start the security suite (qstate-eval security) on the live network's shape.
+      description: |
+        The scenario starts from the live network (nodes, threshold, suite, refresh interval,
+        rotation period, injected latency, worker threads); `config` merge-patches any scenario
+        field except `report.*` and `workload.file`. Answers 202 with the job; poll
+        `GET /api/v1/reports`. Adversary results are a simulated operational attack (classical
+        simulation; no quantum cryptanalysis performed).
+      operationId: simRun
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RunRequest'}
+            examples:
+              quick: {value: {config: {adversary: {runs: 4, epochs: 20}}, only: [adaptive-adversary, replay]}}
+      responses:
+        '202': {$ref: '#/components/responses/RunStarted'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/bench/run:
+    post:
+      tags: [evaluation]
+      summary: Start a performance run (qstate-eval bench, network, tradeoff or all).
+      description: |
+        `kind` = `bench` (default: sign / verify static vs evolving keys, authorization static vs
+        t-of-n, multicore scaling, refresh vs n), `network` (an in-process lab network inside the
+        child process: end-to-end authorization, refresh vs n, rotations), `tradeoff` (compromise
+        window vs refresh overhead) or `all` (everything, security included, in one report).
+        Same scenario rules as sim/run. Answers 202; poll `GET /api/v1/reports`.
+      operationId: benchRun
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RunRequest'}
+            examples:
+              bench: {value: {kind: bench, config: {bench: {iterations: 20, warmup: 2, threads: [1, 2, 4]}}}}
+              suites: {value: {kind: bench, set: ["bench.compare_suites=mldsa44,mldsa65,mldsa87"]}}
+      responses:
+        '202': {$ref: '#/components/responses/RunStarted'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/reports:
+    get:
+      tags: [evaluation]
+      summary: Completed reports in the reports directory and runs started by this process.
+      operationId: listReports
+      responses:
+        '200':
+          description: Reports (newest first) and jobs.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notice: {type: string}
+                  label: {type: string}
+                  runs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        kind: {type: string, enum: [security, bench, network, tradeoff, all]}
+                        started_utc: {type: string}
+                        finished_utc: {type: string}
+                        duration_ms: {type: number}
+                        git_commit: {type: [string, 'null']}
+                        checks:
+                          type: object
+                          properties:
+                            pass: {type: integer}
+                            fail: {type: integer}
+                            boundary: {type: integer}
+                        sections:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id: {type: string}
+                              completed: {type: boolean}
+                        downloads: {$ref: '#/components/schemas/Downloads'}
+                  jobs:
+                    type: array
+                    items: {$ref: '#/components/schemas/Job'}
+  /api/v1/reports/{file}:
+    get:
+      tags: [evaluation]
+      summary: Download a report as `{id}.json`, `.csv`, `.md`, `.html` or `.toml`.
+      description: |
+        `.json` = results.json (metadata, checks, sections, every table), `.md` / `.html` = the
+        report, `.toml` = the effective scenario. `.csv` without `table` = an index of the run's
+        CSV tables; with `table=<name>` = that table (raw samples or a derived summary), starting
+        with `#` comment lines of reproducibility metadata.
+      operationId: getReport
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_.-]+\.(json|csv|md|html|toml)$'}
+        - name: table
+          in: query
+          required: false
+          description: CSV table name (with `.csv` only).
+          schema: {type: string, pattern: '^[A-Za-z0-9_.-]+$'}
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/json: {schema: {type: object}}
+            text/csv: {schema: {type: string}}
+            text/markdown: {schema: {type: string}}
+            text/html: {schema: {type: string}}
+            application/toml: {schema: {type: string}}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v1/reports/{file}/cancel:
+    post:
+      tags: [evaluation]
+      summary: Stop a running evaluation job started through this API (`file` = its run id).
+      description: |
+        Kills the qstate-eval process; the job ends as `cancelled`. Runs are also killed after
+        `QSTATE_EVAL_MAX_SECONDS` (default 3600) and end as `timed-out`.
+      operationId: cancelReport
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_.-]+$'}
+      responses:
+        '200':
+          description: The job, now stopping.
+          content:
+            application/json: {schema: {type: object}}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    NodeId:
+      name: id
+      in: path
+      required: true
+      description: Node id, 1..=n (Shamir x-coordinate; signer index + 1).
+      schema: {type: integer, minimum: 1, maximum: 255}
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: {type: integer, minimum: 0}
+  responses:
+    Error:
+      description: Error with a public reason.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    RunStarted:
+      description: The run started (qstate-eval child process).
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              job: {$ref: '#/components/schemas/Job'}
+              label: {type: string}
+              notice: {type: string}
+              poll: {type: string, const: /api/v1/reports}
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+    RunRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [security, bench, network, tradeoff, all]
+          description: sim/run accepts security only; bench/run defaults to bench.
+        config:
+          type: object
+          description: Scenario fields (qstate-eval schema, `qstate-eval config --defaults`) merged over the live network's shape. `report` and `workload.file` are refused.
+        set:
+          type: array
+          items: {type: string, pattern: '^[a-z_.]+=.*$'}
+          description: '`key=value` overrides applied last, e.g. `bench.iterations=20`.'
+        only:
+          type: array
+          items: {type: string}
+          description: Security check ids (security and all).
+        from_lab:
+          type: boolean
+          default: true
+          description: Start from the live network's shape (false = qstate-eval defaults).
+    Downloads:
+      type: object
+      properties:
+        json: {type: string}
+        md: {type: string}
+        html: {type: string}
+        csv: {type: string}
+        toml: {type: string}
+    Job:
+      type: object
+      properties:
+        id: {type: string, description: Run id = report id.}
+        kind: {type: string}
+        status: {type: string, enum: [running, succeeded, failed, error, killed]}
+        exit_code: {type: [integer, 'null']}
+        started_ts_ms: {type: integer}
+        finished_ts_ms: {type: [integer, 'null']}
+        log_tail: {type: array, items: {type: string}}
+        downloads: {$ref: '#/components/schemas/Downloads'}
+    SuiteId:
+      type: string
+      description: |
+        Signature suite id: `mldsa{44,65,87}+slh-{shake,sha2}-{128,192,256}{s,f}` (hybrid),
+        `mldsa{44,65,87}` or `slh-{shake,sha2}-{128,192,256}{s,f}`.
+      pattern: '^(mldsa(44|65|87)(\+slh-(shake|sha2)-(128|192|256)[sf])?|slh-(shake|sha2)-(128|192|256)[sf])$'
+      examples: [mldsa87+slh-shake-256f, mldsa65, slh-sha2-128s]
+    Capability:
+      type: string
+      enum: [read-shares, read-seed, memory-snapshot]
+    Phase:
+      type: object
+      properties:
+        phase: {type: string, enum: [waiting-for-nodes, setting-up, ready, error]}
+        detail: {type: string}
+    Config:
+      type: object
+      properties:
+        network:
+          type: object
+          properties:
+            nodes: {type: integer, minimum: 1, maximum: 128, default: 5}
+            threshold: {type: integer, minimum: 1, default: 3}
+            suite: {$ref: '#/components/schemas/SuiteId'}
+            refresh_interval_ms: {type: integer, minimum: 0, default: 1000, description: 0 = manual refresh only}
+            rotation_every_refreshes: {type: integer, minimum: 0, default: 10, description: 0 = never automatically}
+            chain_id: {type: integer, default: 9001}
+            sign_fanout: {type: string, enum: [all, threshold], default: all}
+            initial_balance: {type: integer, default: 1000000000000}
+        latency:
+          type: object
+          properties:
+            mean_ms: {type: number, minimum: 0, maximum: 60000, default: 0}
+            jitter_ms: {type: number, minimum: 0, maximum: 60000, default: 0}
+            loss: {type: number, minimum: 0, maximum: 0.9, default: 0}
+            max_attempts: {type: integer, minimum: 1, maximum: 100, default: 8}
+            retry_timeout_ms: {type: integer, minimum: 0, maximum: 60000, default: 50}
+        adversary:
+          type: object
+          properties:
+            auto_every_refreshes: {type: integer, minimum: 0, default: 0, description: 0 = no automatic compromises}
+            nodes_per_compromise: {type: integer, minimum: 1, default: 1}
+            strategy: {type: string, enum: [random, sliding-window, fixed], default: random}
+            fixed_nodes: {type: array, items: {type: integer}}
+            capabilities: {type: array, items: {$ref: '#/components/schemas/Capability'}}
+            seed: {type: integer, default: 1}
+            prove_with_signatures: {type: boolean, default: true}
+        resources:
+          type: object
+          properties:
+            worker_threads: {type: integer, minimum: 0, default: 0}
+            memory_limit_mb: {type: integer, minimum: 0, default: 0}
+    ConfigPatch:
+      description: Any subset of Config (JSON merge patch).
+      type: object
+      additionalProperties: true
+    NetworkView:
+      type: object
+      properties:
+        notice: {type: string}
+        mode: {type: string, enum: [lab, distributed]}
+        phase: {$ref: '#/components/schemas/Phase'}
+        session: {type: integer}
+        nodes: {type: integer}
+        threshold: {type: integer}
+        suite: {$ref: '#/components/schemas/SuiteId'}
+        nist_category: {type: integer, description: Category claimed by FIPS 204/205 for the suite (the lower half for hybrids).}
+        chain_id: {type: integer}
+        key_epoch: {type: integer}
+        custody_epoch: {type: integer}
+        refreshes_total: {type: integer}
+        refreshes_since_rotation: {type: integer}
+        rotations: {type: integer}
+        keyset_fingerprint: {type: [string, 'null']}
+        alive: {type: array, items: {type: integer}}
+        crashed: {type: array, items: {type: integer}}
+        can_sign: {type: boolean}
+        can_refresh: {type: boolean}
+        redeal_pending: {type: boolean}
+        refresh_failures_in_row: {type: integer, description: Refresh rounds that failed (aborted) in a row.}
+        refresh_stalled: {type: boolean, description: 3 or more failed rounds in a row; can_refresh is false meanwhile.}
+        stale_custody_nodes:
+          type: array
+          items: {type: integer}
+          description: Nodes told to erase stale custody shares that have not confirmed it yet (retried).
+        latency_unsynced:
+          type: array
+          items: {type: integer}
+          description: Nodes that have not acknowledged the current latency settings (retried by the health probe).
+        registered_processes: {type: integer, description: Registrations renewed in the last 30 s.}
+        stale_registrations: {type: integer, description: Registrations not renewed for 30 s (never selected at setup).}
+    NodeInfo:
+      type: object
+      properties:
+        id: {type: integer}
+        url: {type: string}
+        status: {type: string, enum: [alive, crashed]}
+        has_custody: {type: boolean}
+        key_epoch: {type: [integer, 'null']}
+        key_fingerprint: {type: [string, 'null']}
+        custody_epoch: {type: [integer, 'null']}
+        signatures: {type: integer}
+        refusals: {type: integer}
+        compromised: {type: integer}
+        last_error: {type: [string, 'null']}
+    TxRequest:
+      oneOf:
+        - type: object
+          required: [type]
+          properties:
+            type: {const: transfer}
+            amount: {type: integer, minimum: 0, default: 1}
+        - type: object
+          required: [type]
+          properties:
+            type: {const: data}
+            bytes: {type: integer, minimum: 0, maximum: 65536}
+            hex: {type: string}
+        - type: object
+          required: [type, seq]
+          properties:
+            type: {const: replay}
+            seq: {type: integer}
+    TxRecord:
+      type: object
+      properties:
+        seq: {type: integer}
+        ts_ms: {type: integer}
+        txid: {type: string}
+        payload: {type: string, enum: [transfer, data, replay]}
+        outcome: {type: string, enum: [authorized, rejected, failed]}
+        reason: {type: [string, 'null']}
+        signers: {type: array, items: {type: integer}}
+        key_epoch: {type: integer}
+        encoded_bytes: {type: integer}
+        latency_ms: {type: number}
+        replay_of: {type: [integer, 'null']}
+    WorkloadStart:
+      type: object
+      additionalProperties: false
+      properties:
+        source: {type: string, enum: [synthetic, uploaded], default: synthetic}
+        count: {type: integer, minimum: 1, default: 100}
+        rate_per_s: {type: number, minimum: 0, default: 0, description: 0 = unthrottled}
+        payload: {type: string, enum: [transfer, data], default: transfer}
+        amount: {type: integer, default: 1}
+        payload_bytes: {type: integer, minimum: 0, maximum: 65536, default: 256}
+    WorkloadStatus:
+      type: object
+      properties:
+        running: {type: boolean}
+        source: {type: string, enum: [synthetic, uploaded]}
+        target: {type: integer}
+        submitted: {type: integer}
+        authorized: {type: integer}
+        rejected: {type: integer}
+        failed: {type: integer}
+        rate_per_s: {type: number}
+        started_ts_ms: {type: [integer, 'null']}
+        finished_ts_ms: {type: [integer, 'null']}
+        wall_ms: {type: number}
+        stopped: {type: boolean}
+        uploaded_items: {type: integer}
+        last_error: {type: [string, 'null']}
+    CaptureRecord:
+      type: object
+      properties:
+        seq: {type: integer}
+        ts_ms: {type: integer}
+        node: {type: integer}
+        alive: {type: boolean}
+        capabilities: {type: array, items: {$ref: '#/components/schemas/Capability'}}
+        key_epoch: {type: [integer, 'null']}
+        key_fingerprint: {type: [string, 'null']}
+        custody_epoch: {type: [integer, 'null']}
+        share_owners: {type: array, items: {type: integer}}
+        memory:
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                key_epochs_present: {type: array, items: {type: integer}}
+                custody_epochs_present: {type: array, items: {type: integer}}
+                salts_held: {type: integer}
+                open_refresh_rounds: {type: integer}
+                recovery_in_progress: {type: boolean}
+    Assessment:
+      type: object
+      properties:
+        evidence: {type: string, enum: [lab-proof, metadata-inference]}
+        key_epoch: {type: integer}
+        threshold: {type: integer}
+        keys_held_current: {type: array, items: {type: integer}}
+        keys_via_custody: {type: array, items: {type: integer}}
+        can_sign: {type: boolean}
+        seed_exposures:
+          type: array
+          items:
+            type: object
+            properties:
+              owner: {type: integer}
+              custody_epoch: {type: integer}
+              key_epoch: {type: integer}
+              holders: {type: array, items: {type: integer}}
+              proven: {type: [boolean, 'null']}
+        cross_epoch_attempts:
+          type: array
+          items:
+            type: object
+            properties:
+              owner: {type: integer}
+              holders: {type: array, items: {type: integer}}
+              custody_epochs: {type: array, items: {type: integer}}
+              matched_real_key: {type: boolean}
+        proof:
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                signers: {type: array, items: {type: integer}}
+                ledger_validate_accepted: {type: boolean}
+                detail: {type: [string, 'null']}
+    AdversaryView:
+      type: object
+      properties:
+        label: {type: string, const: simulated operational attack (classical simulation; no quantum cryptanalysis performed)}
+        evidence: {type: string}
+        compromises: {type: integer}
+        assessment:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Assessment'
+        windows:
+          type: array
+          items:
+            type: object
+            properties:
+              key_epoch: {type: integer}
+              opened_ts_ms: {type: integer}
+              closed_ts_ms: {type: [integer, 'null']}
+              duration_ms: {type: number}
+              refreshes_during: {type: integer}
+              keys_held_at_open: {type: array, items: {type: integer}}
+        captures:
+          type: array
+          items: {$ref: '#/components/schemas/CaptureRecord'}
+        model: {type: string}
+    Summary:
+      type: object
+      properties:
+        count: {type: integer}
+        min_ms: {type: number}
+        mean_ms: {type: number}
+        p50_ms: {type: number}
+        p95_ms: {type: number}
+        p99_ms: {type: number}
+        max_ms: {type: number}
+        truncated: {type: boolean}
+    KindStats:
+      type: object
+      properties:
+        category: {type: string}
+        messages: {type: integer}
+        request_bytes: {type: integer}
+        response_bytes: {type: integer}
+        attempts: {type: integer}
+        dropped: {type: integer}
+        failed: {type: integer}
+    ProcessStats:
+      type: object
+      properties:
+        pid: {type: integer}
+        cpu_time_ms: {type: integer}
+        wall_ms: {type: integer}
+        cores_busy: {type: number}
+        cpu_utilization: {type: number}
+        rss_bytes: {type: integer}
+        peak_rss_bytes_sampled: {type: integer}
+        logical_cores: {type: integer}
+    Metrics:
+      type: object
+      properties:
+        notice: {type: string}
+        elapsed_s: {type: number}
+        method: {type: string}
+        transactions:
+          type: object
+          properties:
+            total: {type: integer}
+            authorized: {type: integer}
+            outcomes: {type: object, additionalProperties: {type: integer}}
+            throughput_authorized_per_s: {type: [number, 'null']}
+            throughput_note: {type: string}
+        latency_ms:
+          type: object
+          description: One Summary per series (tx_latency, node_sign, auth_verify, ledger_apply, refresh_round, refresh_node_compute, rotation, recovery, custody_deal, keygen).
+          additionalProperties: {$ref: '#/components/schemas/Summary'}
+        throughput: {type: object}
+        counters: {type: object, additionalProperties: {type: integer}}
+        bytes:
+          type: object
+          properties:
+            by_kind: {type: object, additionalProperties: {$ref: '#/components/schemas/KindStats'}}
+            by_category: {type: object, additionalProperties: {type: integer}}
+            per_transaction: {type: [number, 'null']}
+            per_refresh: {type: [number, 'null']}
+            per_rotation_excluding_tx: {type: [number, 'null']}
+        process:
+          type: object
+          properties:
+            coordinator: {$ref: '#/components/schemas/ProcessStats'}
+            nodes: {type: object, additionalProperties: {$ref: '#/components/schemas/ProcessStats'}}
+            shared_process: {type: boolean}
+            note: {type: string}
+    Event:
+      type: object
+      description: |
+        `seq` is the event's sequence number; the other fields depend on `type` (for example a `tx`
+        event carries `tx_seq`, `txid`, `outcome`, `reason`, `signers`, `key_epoch`, `latency_ms`;
+        adversary events carry `label`). Only public data: ids, epochs, fingerprints, counts, timings.
+      required: [seq, ts_ms, type]
+      properties:
+        seq: {type: integer}
+        ts_ms: {type: integer}
+        type:
+          type: string
+          enum: [node-registered, network-ready, network-error, network-reset, custody-dealt, refresh, refresh-skipped,
+                 refresh-failed, rotation, rotation-deferred, rotation-failed, tx, crash, node-lost, custody-deal-failed,
+                 custody-dropped, recovery, compromise,
+                 window-opened, window-closed, adversary-reset, config-changed, workload-started, workload-finished]
+      additionalProperties: true

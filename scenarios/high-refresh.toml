@@ -1,0 +1,20 @@
+# High refresh: custody refresh every 250 ms and signing keys rotated at EVERY refresh, against the
+# same attacker as baseline (one node per second: it acts every 4th 250 ms epoch). 160 epochs = 40 s.
+# Shows what rotating keys as often as shares buys (and what it costs: see the compromise-window
+# check's rotations per hour, and `qstate-eval bench` for CPU and bytes per rotation).
+
+[network]
+nodes = 5
+threshold = 3
+suite = "mldsa87+slh-shake-256f"
+refresh_interval_ms = 250
+rotation_every_refreshes = 1
+
+[adversary]
+strategy = "adaptive-greedy"
+nodes_per_epoch = 1
+compromise_every_epochs = 4
+capabilities = ["read-shares", "read-seed"]
+epochs = 160
+runs = 16
+seed = 1

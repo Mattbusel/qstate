@@ -29,7 +29,8 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::hash::{TAG_PREFIX, shake256_ds_secret32, to_hex};
 use crate::hybrid::{self, HybridSignature};
-use crate::keys::{HybridPublicKey, HybridSecretKey, MasterSeed, SlhParams};
+use crate::keys::{HybridPublicKey, HybridSecretKey, MasterSeed};
+use crate::suite::SignatureSuite;
 use crate::{Error, Result};
 
 /// Version byte of the [`RotationStatement`] encoding.
@@ -48,7 +49,8 @@ pub(crate) fn ratchet_seed(seed: &MasterSeed, fresh_entropy: &[u8], epoch: u64) 
     MasterSeed::from_bytes(&mut next)
 }
 
-/// A node's signing state for one epoch: the master seed and the hybrid key derived from it.
+/// A node's signing state for one epoch: the master seed and the key derived from it (any
+/// [`SignatureSuite`]; the suite never changes across evolutions).
 ///
 /// No `Clone`; `Debug` shows only public data; seed and key zeroize on drop.
 pub struct NodeKeyState {
@@ -58,15 +60,16 @@ pub struct NodeKeyState {
 }
 
 impl NodeKeyState {
-    /// State for `epoch` derived from `seed` (takes ownership of the seed).
-    pub fn new(seed: MasterSeed, epoch: u64, params: SlhParams) -> Self {
-        let sk = HybridSecretKey::from_seed(&seed, params);
+    /// State for `epoch` derived from `seed` (takes ownership of the seed). `suite` accepts a
+    /// [`SignatureSuite`] or a legacy [`crate::keys::SlhParams`].
+    pub fn new(seed: MasterSeed, epoch: u64, suite: impl Into<SignatureSuite>) -> Self {
+        let sk = HybridSecretKey::from_seed(&seed, suite);
         NodeKeyState { epoch, seed, sk }
     }
 
     /// Fresh state at epoch 0 from the OS CSPRNG.
-    pub fn generate(params: SlhParams) -> Result<Self> {
-        Ok(Self::new(MasterSeed::generate()?, 0, params))
+    pub fn generate(suite: impl Into<SignatureSuite>) -> Result<Self> {
+        Ok(Self::new(MasterSeed::generate()?, 0, suite))
     }
 
     /// Current epoch.
@@ -74,9 +77,9 @@ impl NodeKeyState {
         self.epoch
     }
 
-    /// SLH-DSA parameter set.
-    pub fn params(&self) -> SlhParams {
-        self.sk.params()
+    /// Signature suite of the key.
+    pub fn suite(&self) -> SignatureSuite {
+        self.sk.suite()
     }
 
     /// Public key for the current epoch.
@@ -115,9 +118,9 @@ impl NodeKeyState {
     /// evolution (its secrets are zeroized).
     pub fn prepare_evolve(&self, fresh_entropy: &[u8]) -> Result<PendingEvolution> {
         let to_epoch = self.epoch.checked_add(1).ok_or(Error::EpochOverflow)?;
-        let next = NodeKeyState::new(self.next_seed(fresh_entropy), to_epoch, self.params());
+        let next = NodeKeyState::new(self.next_seed(fresh_entropy), to_epoch, self.suite());
         let statement = RotationStatement {
-            params: self.params(),
+            suite: self.suite(),
             from_epoch: self.epoch,
             to_epoch,
             old_fingerprint: self.fingerprint(),
@@ -171,7 +174,7 @@ impl fmt::Debug for NodeKeyState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NodeKeyState")
             .field("epoch", &self.epoch)
-            .field("params", &self.params())
+            .field("suite", &format_args!("{}", self.suite()))
             .field("fingerprint", &to_hex(&self.fingerprint()))
             .field("secrets", &format_args!("<redacted>"))
             .finish()
@@ -198,35 +201,35 @@ impl PendingEvolution {
 
 impl fmt::Debug for PendingEvolution {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PendingEvolution")
-            .field("statement", &self.statement)
-            .field("next", &self.next)
-            .finish()
+        f.debug_struct("PendingEvolution").field("statement", &self.statement).field("next", &self.next).finish()
     }
 }
 
 /// Public record of one key evolution: "the key with `old_fingerprint` at `from_epoch` is replaced
 /// by the key with `new_fingerprint` at `to_epoch`". Signed by the policy layer, not here.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RotationStatement {
-    /// SLH-DSA parameter set of both keys.
-    pub params: SlhParams,
+    /// Signature suite of both keys.
+    pub suite: SignatureSuite,
     /// Epoch being retired.
     pub from_epoch: u64,
     /// Epoch being entered (`from_epoch + 1`).
     pub to_epoch: u64,
     /// Fingerprint of the retired public key.
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_hex::array32"))]
     pub old_fingerprint: [u8; 32],
     /// Fingerprint of the new public key.
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_hex::array32"))]
     pub new_fingerprint: [u8; 32],
 }
 
 impl RotationStatement {
-    /// Canonical encoding: version ‖ param id ‖ from (LE64) ‖ to (LE64) ‖ old fp ‖ new fp.
+    /// Canonical encoding: version ‖ suite code ‖ from (LE64) ‖ to (LE64) ‖ old fp ‖ new fp.
     pub fn to_bytes(&self) -> [u8; ROTATION_STATEMENT_LEN] {
         let mut out = [0u8; ROTATION_STATEMENT_LEN];
         out[0] = ROTATION_VERSION;
-        out[1] = self.params.id();
+        out[1] = self.suite.code();
         out[2..10].copy_from_slice(&self.from_epoch.to_le_bytes());
         out[10..18].copy_from_slice(&self.to_epoch.to_le_bytes());
         out[18..50].copy_from_slice(&self.old_fingerprint);
@@ -242,14 +245,14 @@ impl RotationStatement {
         if bytes[0] != ROTATION_VERSION {
             return Err(Error::Encoding("unsupported rotation statement version"));
         }
-        let params = SlhParams::from_id(bytes[1])?;
+        let suite = SignatureSuite::from_code(bytes[1])?;
         let from_epoch = u64::from_le_bytes(bytes[2..10].try_into().expect("8 bytes"));
         let to_epoch = u64::from_le_bytes(bytes[10..18].try_into().expect("8 bytes"));
         if from_epoch.checked_add(1) != Some(to_epoch) {
             return Err(Error::Encoding("rotation must advance exactly one epoch"));
         }
         Ok(RotationStatement {
-            params,
+            suite,
             from_epoch,
             to_epoch,
             old_fingerprint: bytes[18..50].try_into().expect("32 bytes"),
@@ -272,7 +275,7 @@ impl RotationStatement {
 impl fmt::Debug for RotationStatement {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RotationStatement")
-            .field("params", &self.params)
+            .field("suite", &format_args!("{}", self.suite))
             .field("from_epoch", &self.from_epoch)
             .field("to_epoch", &self.to_epoch)
             .field("old_fingerprint", &to_hex(&self.old_fingerprint))
@@ -284,7 +287,8 @@ impl fmt::Debug for RotationStatement {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keys::test_hooks;
+    use crate::keys::{SlhParams, test_hooks};
+    use crate::suite::{MlDsaLevel, SlhDsaParams};
     use subtle::ConstantTimeEq;
 
     const P: SlhParams = SlhParams::Shake256f;
@@ -415,6 +419,29 @@ mod tests {
         bad_version[0] = 0;
         assert!(RotationStatement::from_bytes(&bad_version).is_err());
         assert!(st.signing_message().starts_with(b"qstate/v1/rotation-statement\0"));
+        assert_eq!(bytes[1], 1, "default suite keeps the pre-suite parameter id");
+        let mut bad_suite = bytes;
+        bad_suite[1] = 0;
+        assert!(RotationStatement::from_bytes(&bad_suite).is_err());
+    }
+
+    #[test]
+    fn single_algorithm_suites_evolve_and_keep_their_suite() {
+        for suite in
+            [SignatureSuite::MlDsaOnly(MlDsaLevel::MlDsa65), SignatureSuite::SlhDsaOnly(SlhDsaParams::Sha2_128f)]
+        {
+            let s = NodeKeyState::new(MasterSeed::from_bytes(&mut [12; 32]), 3, suite);
+            let (next, st) = s.evolve(b"fresh").unwrap();
+            assert_eq!((next.suite(), st.suite, next.epoch()), (suite, suite, 4));
+            assert_eq!(RotationStatement::from_bytes(&st.to_bytes()).unwrap(), st);
+            assert_eq!(st.to_bytes()[1], suite.code());
+            let sig = next.sign(b"m", b"ctx").unwrap();
+            assert!(next.public_key().verify(b"m", b"ctx", &sig));
+            // The ratchet is the same function for every suite: same seed, same next seed.
+            let other = NodeKeyState::new(MasterSeed::from_bytes(&mut [12; 32]), 3, SignatureSuite::DEFAULT);
+            let (other_next, _) = other.evolve(b"fresh").unwrap();
+            assert!(bool::from(other_next.seed().ct_eq(next.seed())));
+        }
     }
 
     #[test]

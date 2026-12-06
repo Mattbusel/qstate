@@ -1,0 +1,11 @@
+# BuildKit reads this file for deploy/Dockerfile (context = repository root).
+.git
+target
+**/target
+fuzz/target
+fuzz/corpus
+fuzz/artifacts
+bench-results
+eval-out
+deploy/.env
+**/*.key.json

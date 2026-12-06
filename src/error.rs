@@ -151,4 +151,8 @@ pub enum Error {
     /// Invalid adversary-simulator configuration (sim layer).
     #[error("invalid simulation config: {0}")]
     Simulation(String),
+
+    /// A signature suite (or ML-DSA / SLH-DSA parameter set) id that qstate does not know.
+    #[error("unknown signature suite id {0:?} (see SignatureSuite::list_all)")]
+    UnknownSuite(String),
 }

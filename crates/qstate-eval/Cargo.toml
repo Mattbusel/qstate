@@ -1,0 +1,54 @@
+[package]
+name = "qstate-eval"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "qstate evaluation harness: scenario config, adversarial security suite, performance harness, lab network measurements, raw-data exports (JSON/CSV) and reports (Markdown/HTML)"
+publish = false
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "qstate-eval"
+path = "src/main.rs"
+
+[dependencies]
+qstate = { workspace = true, features = ["serde"] }
+# Same versions as the library (workspace dependencies), so the NIST ACVP vectors run through the
+# exact compiled ml-dsa / slh-dsa code qstate uses (src/security/conformance.rs includes tests/support/acvp_runner.rs).
+ml-dsa.workspace = true
+slh-dsa.workspace = true
+rand.workspace = true
+rand_core.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+zeroize.workspace = true
+# Vendored ACVP vectors are gzip-compressed (pure-Rust miniz_oxide backend).
+flate2 = "1.1.9"
+# Machine description in every report (CPU, cores, memory, OS). Only the `system` feature. Not used
+# for per-phase sampling: on Windows each sysinfo process refresh enumerates every process (about
+# 6 ms of CPU, measured), which would distort the CPU figures it is meant to record.
+sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
+# Cheap per-phase process measurements: CPU time (GetProcessTimes / clock_gettime) and resident set
+# size (GetProcessMemoryInfo / /proc/self/statm / task_info).
+cpu-time = "1.0.0"
+memory-stats = "1.2.0"
+# Scenario files (TOML; JSON goes through serde_json).
+toml = "1.2.2"
+# The lab network (coordinator + nodes over localhost HTTP) for the network-level measurements, driven
+# in-process as a library. qstate-node does not depend on qstate-eval: its /api/v1/sim/run and
+# /api/v1/bench/run endpoints start the qstate-eval binary as a child process instead.
+qstate-node = { path = "../qstate-node" }
+tokio = { version = "1.54", features = ["rt-multi-thread", "time", "net"] }
+# Counting global allocator of the qstate-eval binary (heap figures in reports). Safe API: the
+# binary keeps #![forbid(unsafe_code)]; the allocator's own unsafe impl lives in the cap crate.
+cap = { version = "0.1.2", features = ["stats"] }
+
+[dev-dependencies]
+# tests/api_eval.rs: HTTP client for the lab's public API (plain HTTP, no TLS stack).
+reqwest = { version = "0.13", default-features = false }

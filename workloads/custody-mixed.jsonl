@@ -1,0 +1,17 @@
+# Custody workflow (application level) under CustodyPolicy::example(5, 3), with on-chain settlement items. Synthetic data only.
+# Logical clock: +60 s per custody item, plus wait_s between quorum and the execution attempt.
+{"id":"wd-small-1","chain":"custody","type":"withdrawal","asset":"BTC","amount":2500,"to":"cold-storage-1","expect":"authorized"}
+{"id":"settle-wd-small-1","chain":"bitcoin","type":"p2wpkh","amount":2500,"expect":"authorized","note":"the executed withdrawal's on-chain spend, gated again by the co-signer"}
+{"id":"wd-small-2","chain":"custody","type":"withdrawal","asset":"ETH","amount":9000,"to":"exchange-settlement-1","expect":"authorized"}
+{"id":"settle-wd-small-2","chain":"ethereum","type":"eip191","message":"qstate synthetic withdrawal approval #7","expect":"authorized"}
+{"id":"wd-medium-locked","chain":"custody","type":"withdrawal","asset":"BTC","amount":250000,"to":"treasury-ops-2","expect":"rejected","note":"medium tier has a 1 h time lock; executed immediately"}
+{"id":"wd-medium-1","chain":"custody","type":"withdrawal","asset":"BTC","amount":250000,"to":"treasury-ops-2","wait_s":3600,"expect":"authorized"}
+{"id":"wd-medium-no-quorum","chain":"custody","type":"withdrawal","asset":"BTC","amount":400000,"to":"cold-storage-1","signers":3,"wait_s":3600,"expect":"rejected","note":"medium tier needs 4 approvals"}
+{"id":"wd-large-1","chain":"custody","type":"withdrawal","asset":"BTC","amount":60000000,"to":"cold-storage-1","wait_s":86400,"expect":"authorized","note":"all 5 approvers incl. risk and compliance, 24 h lock"}
+{"id":"wd-not-allowlisted","chain":"custody","type":"withdrawal","asset":"BTC","amount":100,"to":"unknown-wallet-9","expect":"rejected"}
+{"id":"wd-above-tiers","chain":"custody","type":"withdrawal","asset":"BTC","amount":150000000,"to":"cold-storage-1","expect":"rejected"}
+{"id":"wd-short-quorum","chain":"custody","type":"withdrawal","asset":"SOL","amount":700,"to":"exchange-settlement-1","signers":2,"expect":"rejected"}
+{"id":"wd-tampered","chain":"custody","type":"withdrawal","asset":"SOL","amount":700,"to":"exchange-settlement-1","tamper":true,"expect":"rejected"}
+{"id":"wd-replay","chain":"custody","type":"withdrawal","replay_of":"wd-small-1","expect":"rejected","note":"resubmitted signed bundle of an executed request"}
+{"id":"settle-replay","chain":"bitcoin","type":"p2wpkh","replay_of":"settle-wd-small-1","expect":"rejected","note":"the co-signer releases each sighash once"}
+{"id":"wd-small-3","chain":"custody","type":"withdrawal","asset":"USDC","amount":10000,"to":"treasury-ops-2","expect":"authorized","note":"tier boundary is inclusive"}

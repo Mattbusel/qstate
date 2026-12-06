@@ -65,7 +65,9 @@ fn refresh_round(c: &mut Criterion) {
     for n in SIZES {
         let p = params(n);
         let mut committee = Committee::deal(&[0x42u8; 32], p, &mut ChaCha20Rng::from_seed([2; 32])).expect("deal");
-        g.bench_function(BenchmarkId::new("global_pool", n), |b| b.iter(|| committee.refresh_round().expect("refresh")));
+        g.bench_function(BenchmarkId::new("global_pool", n), |b| {
+            b.iter(|| committee.refresh_round().expect("refresh"))
+        });
         g.bench_function(BenchmarkId::new("1_thread", n), |b| {
             b.iter(|| one.install(|| committee.refresh_round().expect("refresh")))
         });

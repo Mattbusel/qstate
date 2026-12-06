@@ -116,6 +116,7 @@ impl From<Rejection> for Error {
 
 /// State change made by an applied transaction.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Effect {
     /// Units moved to another (or the same) account.
     Transferred {
@@ -131,6 +132,7 @@ pub enum Effect {
         /// Epoch entered.
         to_epoch: u64,
         /// Fingerprint of the new key set.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serde_hex::array32"))]
         new_fingerprint: [u8; 32],
     },
     /// Application data recorded (only the nonce changed).
@@ -142,8 +144,10 @@ pub enum Effect {
 
 /// Record of an applied transaction.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Receipt {
     /// [`Transaction::txid`].
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_hex::array32"))]
     pub txid: [u8; 32],
     /// Acting account.
     pub account: AccountId,
@@ -166,7 +170,8 @@ type PreVerified = Option<([u8; 32], Result<ThresholdApproval, Rejection>)>;
 /// Every transaction is checked, in this order (cheap checks first, signatures last):
 /// chain id, account exists, not expired (`height <= expiry_height`), epoch equals the account's
 /// key set epoch, nonce equals the account's next nonce, payload rules, and finally `>= t`
-/// distinct valid hybrid authorizations from the account's **current** key set over the sighash.
+/// distinct valid authorizations (every half of the key set's suite) from the account's **current**
+/// key set over the sighash.
 /// Application is atomic: a rejected transaction changes nothing.
 #[derive(Clone, Debug)]
 pub struct Ledger {

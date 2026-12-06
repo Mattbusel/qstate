@@ -42,7 +42,9 @@ fn static_vs_evolving(c: &mut Criterion, params: SlhParams, name: &str, slow: (u
     let sig = hybrid::sign_with_rng(&sk, MSG, CTX, &mut rng).expect("sign");
 
     g.sample_size(slow.0).sampling_mode(SamplingMode::Flat).measurement_time(Duration::from_secs(slow.1));
-    g.bench_function("static/sign", |b| b.iter(|| hybrid::sign_with_rng(&sk, black_box(MSG), CTX, &mut rng).expect("sign")));
+    g.bench_function("static/sign", |b| {
+        b.iter(|| hybrid::sign_with_rng(&sk, black_box(MSG), CTX, &mut rng).expect("sign"))
+    });
     g.bench_function("evolving/evolve", |b| {
         b.iter_batched(|| node(params, 7), |st| st.evolve(black_box(FRESH)).expect("evolve"), BatchSize::PerIteration)
     });
@@ -72,13 +74,16 @@ fn threshold(c: &mut Criterion) {
     let params = SlhParams::Shake256f;
     let nodes: Vec<NodeKeyState> = (0..5).map(|i| node(params, 40 + i)).collect();
     let ks = KeySet::new(0, 3, nodes.iter().map(|n| n.public_key().clone()).collect()).expect("keyset");
-    let signers: Vec<(u8, &HybridSecretKey)> = [0u8, 2, 4].iter().map(|&i| (i, nodes[i as usize].secret_key())).collect();
+    let signers: Vec<(u8, &HybridSecretKey)> =
+        [0u8, 2, 4].iter().map(|&i| (i, nodes[i as usize].secret_key())).collect();
     let auths = parallel::sign_threshold(&ks, &signers, MSG, CTX).expect("auths");
 
     let mut g = c.benchmark_group("threshold_3of5_256f");
     g.warm_up_time(Duration::from_secs(1));
     g.sample_size(20).sampling_mode(SamplingMode::Flat).measurement_time(Duration::from_secs(8));
-    g.bench_function("sign_3_parallel", |b| b.iter(|| parallel::sign_threshold(&ks, &signers, black_box(MSG), CTX).expect("sign")));
+    g.bench_function("sign_3_parallel", |b| {
+        b.iter(|| parallel::sign_threshold(&ks, &signers, black_box(MSG), CTX).expect("sign"))
+    });
     g.sample_size(50).sampling_mode(SamplingMode::Auto).measurement_time(Duration::from_secs(4));
     g.bench_function("verify_sequential", |b| {
         b.iter(|| policy::verify_threshold(&ks, black_box(MSG), CTX, &auths).expect("verify"))

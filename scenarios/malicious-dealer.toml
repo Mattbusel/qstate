@@ -1,0 +1,21 @@
+# Malicious dealer: the adversary still reads one node per epoch, and the node it holds at a refresh
+# deals a refresh polynomial with a nonzero constant (shifts the shared secret without breaking
+# share consistency). Refresh is not verifiable post-quantum (research gap G2), so custody
+# integrity is outside qstate's claims here; the checks measure the damage and what a consistency
+# check can and cannot see. Use "malicious-dealer-inconsistent" for the detectable variant.
+
+[network]
+nodes = 5
+threshold = 3
+suite = "mldsa87+slh-shake-256f"
+refresh_interval_ms = 1000
+rotation_every_refreshes = 10
+
+[adversary]
+strategy = "adaptive-greedy"
+nodes_per_epoch = 1
+compromise_every_epochs = 1
+capabilities = ["read-shares", "read-seed", "malicious-dealer"]
+epochs = 40
+runs = 16
+seed = 1

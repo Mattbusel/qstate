@@ -1,0 +1,29 @@
+[package]
+name = "qstate-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "`qstate` command-line client for the qstate lab REST API, offline keygen / sign / verify with synthetic keys, and the qstate-eval harness (sim, bench, eval)"
+publish = false
+
+[[bin]]
+name = "qstate"
+path = "src/main.rs"
+# The binary shares its name with the `qstate` library, so documenting both would collide in
+# target/doc (cargo issue 6313); `cargo doc --workspace` documents the library only.
+doc = false
+
+[dependencies]
+qstate = { workspace = true, features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+
+clap = { version = "4.6", features = ["derive", "env"] }
+# Blocking plain-HTTP client: no TLS stack, no system proxy lookup.
+reqwest = { version = "0.13", default-features = false, features = ["blocking"] }
+# `qstate sim`, `qstate bench`, `qstate eval` run the evaluation harness in this process (library call).
+qstate-eval = { path = "../qstate-eval" }
+# Counting global allocator for heap figures in local evaluation reports (safe API; see qstate-eval).
+cap = { version = "0.1.2", features = ["stats"] }

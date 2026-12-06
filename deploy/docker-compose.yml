@@ -1,0 +1,97 @@
+# qstate lab network in Docker: one coordinator + N node containers.
+# Experimental research software. Not audited. Not production-certified.
+#
+#   cp deploy/.env.example deploy/.env      # optional: every value has a default below
+#   docker compose -f deploy/docker-compose.yml up --build
+#   # API: http://localhost:8080/api/v1 (spec: /api/v1/openapi.yaml)
+#
+# Compose reads deploy/.env (the compose file's directory) for the ${...} values. Only the
+# coordinator's public port 8080 is published, and only on 127.0.0.1 by default (QSTATE_BIND). The
+# internal API (port 9000 on the coordinator and every node) carries custody shares between nodes in
+# plaintext JSON: it stays inside the compose network. That transport is a lab simplification, not
+# secure transport.
+#
+# More nodes later: `docker compose -f deploy/docker-compose.yml up -d --scale node=7`, then
+# `POST /api/v1/network/reset {"nodes": 7, ...}` (or `qstate reset --nodes 7`).
+
+name: qstate-lab
+
+x-qstate-image: &qstate-image
+  image: qstate-lab:local
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    args:
+      CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
+      RUST_VERSION: ${RUST_VERSION:-1}
+  init: true
+  stop_grace_period: 5s
+
+services:
+  coordinator:
+    <<: *qstate-image
+    command: ["coordinator"]
+    environment:
+      QSTATE_PUBLIC_ADDR: 0.0.0.0:8080
+      QSTATE_INTERNAL_ADDR: 0.0.0.0:9000
+      QSTATE_NODES: ${QSTATE_NODES:-5}
+      QSTATE_THRESHOLD: ${QSTATE_THRESHOLD:-3}
+      QSTATE_SUITE: ${QSTATE_SUITE:-mldsa87+slh-shake-256f}
+      QSTATE_REFRESH_INTERVAL_MS: ${QSTATE_REFRESH_INTERVAL_MS:-1000}
+      QSTATE_ROTATION_EVERY_REFRESHES: ${QSTATE_ROTATION_EVERY_REFRESHES:-10}
+      QSTATE_CHAIN_ID: ${QSTATE_CHAIN_ID:-9001}
+      QSTATE_SIGN_FANOUT: ${QSTATE_SIGN_FANOUT:-all}
+      QSTATE_LATENCY_MEAN_MS: ${QSTATE_LATENCY_MEAN_MS:-0}
+      QSTATE_LATENCY_JITTER_MS: ${QSTATE_LATENCY_JITTER_MS:-0}
+      QSTATE_LATENCY_LOSS: ${QSTATE_LATENCY_LOSS:-0}
+      QSTATE_LATENCY_MAX_ATTEMPTS: ${QSTATE_LATENCY_MAX_ATTEMPTS:-8}
+      QSTATE_LATENCY_RETRY_TIMEOUT_MS: ${QSTATE_LATENCY_RETRY_TIMEOUT_MS:-50}
+      QSTATE_LAB_ADVERSARY_EVERY_REFRESHES: ${QSTATE_LAB_ADVERSARY_EVERY_REFRESHES:-0}
+      QSTATE_LAB_ADVERSARY_NODES_PER_COMPROMISE: ${QSTATE_LAB_ADVERSARY_NODES_PER_COMPROMISE:-1}
+      QSTATE_LAB_ADVERSARY_STRATEGY: ${QSTATE_LAB_ADVERSARY_STRATEGY:-random}
+      QSTATE_LAB_ADVERSARY_CAPABILITIES: ${QSTATE_LAB_ADVERSARY_CAPABILITIES:-read-shares,read-seed}
+      QSTATE_LAB_ADVERSARY_SEED: ${QSTATE_LAB_ADVERSARY_SEED:-1}
+      # Recorded with results (the limit itself is enforced by mem_limit on the node service).
+      QSTATE_MEMORY_LIMIT_MB: ${NODE_MEM_LIMIT_MB:-512}
+      QSTATE_WORKER_THREADS: ${COORDINATOR_WORKER_THREADS:-0}
+      # Extra Host names the public API answers to (DNS-rebinding guard); localhost and 127.0.0.1
+      # are always allowed. Add the machine's name or IP if you publish the port beyond 127.0.0.1.
+      QSTATE_ALLOWED_HOSTS: ${QSTATE_ALLOWED_HOSTS:-}
+    ports:
+      - "${QSTATE_BIND:-127.0.0.1}:${QSTATE_PUBLIC_PORT:-8080}:8080"
+    expose:
+      - "9000"
+    cpus: ${COORDINATOR_CPUS:-2}
+    mem_limit: ${COORDINATOR_MEM_LIMIT_MB:-1024}m
+    healthcheck:
+      test: ["CMD", "qstate-node", "probe", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 5s
+      timeout: 6s
+      retries: 12
+      start_period: 5s
+
+  node:
+    <<: *qstate-image
+    command: ["node"]
+    # A node killed by mem_limit comes back with blank memory; the coordinator's health probe marks
+    # it lost (crashed) and POST /api/v1/nodes/{id}/recover rebuilds its key from custody shares.
+    restart: unless-stopped
+    environment:
+      QSTATE_LISTEN_ADDR: 0.0.0.0:9000
+      QSTATE_COORDINATOR_URL: http://coordinator:9000
+      QSTATE_WORKER_THREADS: ${NODE_WORKER_THREADS:-0}
+    expose:
+      - "9000"
+    depends_on:
+      coordinator:
+        condition: service_started
+    deploy:
+      replicas: ${QSTATE_NODES:-5}
+    cpus: ${NODE_CPUS:-1}
+    mem_limit: ${NODE_MEM_LIMIT_MB:-512}m
+    healthcheck:
+      test: ["CMD", "qstate-node", "probe", "http://127.0.0.1:9000/internal/v1/health"]
+      interval: 5s
+      timeout: 6s
+      retries: 12
+      start_period: 5s

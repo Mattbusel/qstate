@@ -1,19 +1,30 @@
-# cargo-fuzz harness for qstate's decoders (libFuzzer via libfuzzer-sys).
+# cargo-fuzz harness for qstate's decoders and for the parsers of the evaluation crates (libFuzzer via
+# libfuzzer-sys).
 #
-#   cargo install cargo-fuzz          # once; needs a nightly toolchain
+#   cargo install cargo-fuzz          # once (or `cargo binstall cargo-fuzz`); needs a nightly toolchain
 #   cargo +nightly fuzz run transaction_decode -- -max_total_time=60
+#   scripts/fuzz-smoke.sh 30          # every target for 30 s, seeded from scenarios/ and workloads/ (CI)
 #
-# Without cargo-fuzz (how the recorded runs in bench-results/fuzz_2026-12-05.txt were made, Windows/MSVC):
+# On Windows/MSVC `cargo +nightly fuzz run` works as well (recorded in bench-results/fuzz_2026-12-06.txt) once
+# the directory holding clang_rt.asan_dynamic-x86_64.dll (VS Build Tools: VC/Tools/MSVC/<ver>/bin/Hostx64/x64)
+# is on PATH. Without cargo-fuzz (how the runs in bench-results/fuzz_2026-12-05.txt were made):
 #   RUSTFLAGS="--cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4
 #     -Cllvm-args=-sanitizer-coverage-inline-8bit-counters -Cllvm-args=-sanitizer-coverage-pc-table
 #     -Cllvm-args=-sanitizer-coverage-trace-compares -Cdebug-assertions -Coverflow-checks
 #     -Zsanitizer=address -Clink-arg=/include:main" #   cargo +nightly build --release --manifest-path fuzz/Cargo.toml --target x86_64-pc-windows-msvc --bins
 #   then run <target-dir>/x86_64-pc-windows-msvc/release/<target>.exe fuzz/corpus/<target> -max_total_time=60
-#   with the VS Build Tools directory holding clang_rt.asan_dynamic-x86_64.dll on PATH.
+#   with the same DLL directory on PATH.
 #
-# Targets: hybrid_signature_decode, public_key_decode, transaction_decode, share_decode.
-# The same decoders are also exercised by the proptest suite in tests/properties.rs
-# (arbitrary and mutated bytes), which runs on stable with `cargo test --release`.
+# Targets:
+#   library (qstate):         hybrid_signature_decode, public_key_decode, transaction_decode, share_decode,
+#                             suite_serde_decode (suite ids/codes and the serde JSON forms)
+#   qstate-eval:              scenario_config_parse (TOML / JSON scenarios, --set overrides)
+#   qstate-adapters:          workload_parse (JSONL workloads + per-chain validation),
+#                             adapter_message_decode (Solana legacy messages, short_u16, EIP-712 typed data)
+#   qstate-node:              rest_body_decode (PUT /config merge patches, workload bodies, internal wire
+#                             messages, the branch-free secret hex decoder against the reference decoder)
+# The library decoders are also exercised by the proptest suite in tests/properties.rs (arbitrary and mutated
+# bytes), which runs on stable with `cargo test --release`.
 
 [package]
 name = "qstate-fuzz"
@@ -26,7 +37,12 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-qstate = { path = ".." }
+qstate = { path = "..", features = ["serde"] }
+qstate-adapters = { path = "../crates/qstate-adapters" }
+qstate-eval = { path = "../crates/qstate-eval" }
+qstate-node = { path = "../crates/qstate-node" }
+serde = "1"
+serde_json = "1"
 
 # Standalone workspace: never part of the main crate's build.
 [workspace]
@@ -59,6 +75,41 @@ bench = false
 [[bin]]
 name = "share_decode"
 path = "fuzz_targets/share_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "suite_serde_decode"
+path = "fuzz_targets/suite_serde_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scenario_config_parse"
+path = "fuzz_targets/scenario_config_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "workload_parse"
+path = "fuzz_targets/workload_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "adapter_message_decode"
+path = "fuzz_targets/adapter_message_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rest_body_decode"
+path = "fuzz_targets/rest_body_decode.rs"
 test = false
 doc = false
 bench = false

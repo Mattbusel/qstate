@@ -1,0 +1,143 @@
+# libFuzzer runs of every fuzz/ target, recorded 2026-12-06 (build 08:13Z, runs 08:16-08:29Z) on the bench machine in
+# SUMMARY.md (shared desktop, in use; other agents were building at the same time).
+# Command: CARGO_BUILD_JOBS=4 bash scripts/fuzz-smoke.sh 30   (Git Bash on Windows 11, x86_64-pc-windows-msvc)
+#   = cargo +nightly fuzz build -a (debug assertions + overflow checks, AddressSanitizer, sancov), then per target
+#     cargo +nightly fuzz run -a <target> fuzz/corpus/<target> <generated seeds> -- -max_total_time=30
+#       -max_len=<60000 for the four library binary decoders, 16384 otherwise> -rss_limit_mb=4096 -print_final_stats=1
+#   with the VS Build Tools directory holding clang_rt.asan_dynamic-x86_64.dll put on PATH by the script.
+# Toolchain: rustc 1.102.0-nightly (5df8c02af 2026-11-16); cargo-fuzz 0.13.2.
+# Corpora: the four library targets started from their local fuzz/corpus/<target>/ directories (kept from the
+# 2026-12-05 runs; not in git). The five new targets started from seeds the script generates from the repository
+# (scenarios/*.toml, workloads/*.jsonl, scripts/workloads/typed.json and a few literal request bodies).
+# Another agent was editing crates/qstate-node at the same time: `cargo fuzz run` rebuilt qstate-node, qstate-eval and the
+# fuzz crate before 4 of the 9 runs (adapter_message_decode, share_decode, transaction_decode, workload_parse), so each
+# target ran against the qstate-node source as it stood when its run started (working tree, uncommitted).
+# After these runs one assertion in fuzz_targets/adapter_message_decode.rs was rewritten for clippy
+# (`used >= 1 && used <= 3` -> `(1..=3).contains(&used)`, same condition); it was not re-run.
+# Result: no crash, panic, assertion failure, ASan report, timeout or OOM in any target (script exit status 0).
+# Excerpt per target: libFuzzer's corpus lines, INITED / DONE status lines and final stats (full logs: fuzz/logs/, not in git).
+
+target                     result       runs   exec/s    cov     ft   corpus  peak_rss
+adapter_message_decode     ok         178133     5746   1287   3885      739     486MB
+hybrid_signature_decode    ok           1334       43   1141   1370       36     166MB
+public_key_decode          ok         168846     5446    477    878       83     452MB
+rest_body_decode           ok         438113    14132   4045   9736     2003     585MB
+scenario_config_parse      ok          78758     2540   5663  17380     1472     482MB
+share_decode               ok        1747517    56371    540   1088      124     402MB
+suite_serde_decode         ok         607172    19586   1940   4684     1531     523MB
+transaction_decode         ok         177807     5735    829   1513       99     446MB
+workload_parse             ok          21047      678   3462  12475      826     491MB
+
+== adapter_message_decode
+INFO:        0 files found in fuzz/corpus/adapter_message_decode
+INFO:        2 files found in <generated seeds>/adapter_message_decode
+INFO: seed corpus: files: 2 min: 3b max: 2523b total: 2526b rss: 40Mb
+#4	INITED cov: 448 ft: 448 corp: 2/2526b exec/s: 0 rss: 43Mb
+#178133	DONE   cov: 1287 ft: 3885 corp: 739/238Kb lim: 2523 exec/s: 5746 rss: 486Mb
+Done 178133 runs in 31 second(s)
+stat::number_of_executed_units: 178133
+stat::average_exec_per_sec:     5746
+stat::new_units_added:          2946
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              486
+
+== hybrid_signature_decode
+INFO:       43 files found in fuzz/corpus/hybrid_signature_decode
+INFO: seed corpus: files: 43 min: 1b max: 54485b total: 1884159b rss: 41Mb
+#46	INITED cov: 1135 ft: 1314 corp: 21/786Kb exec/s: 11 rss: 56Mb
+#1334	DONE   cov: 1141 ft: 1370 corp: 36/1172Kb lim: 54485 exec/s: 43 rss: 166Mb
+Done 1334 runs in 31 second(s)
+stat::number_of_executed_units: 1334
+stat::average_exec_per_sec:     43
+stat::new_units_added:          17
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              166
+
+== public_key_decode
+INFO:       16 files found in fuzz/corpus/public_key_decode
+INFO: seed corpus: files: 16 min: 1b max: 5327b total: 50635b rss: 40Mb
+#18	INITED cov: 367 ft: 638 corp: 10/26Kb exec/s: 0 rss: 42Mb
+#168846	DONE   cov: 477 ft: 878 corp: 83/156Kb lim: 6347 exec/s: 5446 rss: 452Mb
+Done 168846 runs in 31 second(s)
+stat::number_of_executed_units: 168846
+stat::average_exec_per_sec:     5446
+stat::new_units_added:          310
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              452
+
+== rest_body_decode
+INFO:        0 files found in fuzz/corpus/rest_body_decode
+INFO:        4 files found in <generated seeds>/rest_body_decode
+INFO: seed corpus: files: 4 min: 9b max: 89b total: 214b rss: 40Mb
+#5	INITED cov: 1258 ft: 1336 corp: 4/214b exec/s: 0 rss: 43Mb
+#438113	DONE   cov: 4045 ft: 9736 corp: 2003/55Kb lim: 152 exec/s: 14132 rss: 585Mb
+Done 438113 runs in 31 second(s)
+stat::number_of_executed_units: 438113
+stat::average_exec_per_sec:     14132
+stat::new_units_added:          5411
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              585
+
+== scenario_config_parse
+INFO:        0 files found in fuzz/corpus/scenario_config_parse
+INFO:        8 files found in <generated seeds>/scenario_config_parse
+INFO: seed corpus: files: 8 min: 79b max: 995b total: 4642b rss: 41Mb
+#9	INITED cov: 3359 ft: 4713 corp: 8/4642b exec/s: 0 rss: 47Mb
+#78758	DONE   cov: 5663 ft: 17380 corp: 1472/699Kb lim: 995 exec/s: 2540 rss: 482Mb
+Done 78758 runs in 31 second(s)
+stat::number_of_executed_units: 78758
+stat::average_exec_per_sec:     2540
+stat::new_units_added:          2898
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              482
+
+== share_decode
+INFO:       63 files found in fuzz/corpus/share_decode
+INFO: seed corpus: files: 63 min: 1b max: 54486b total: 57366b rss: 41Mb
+#64	INITED cov: 498 ft: 822 corp: 49/55Kb exec/s: 0 rss: 43Mb
+#1747517	DONE   cov: 540 ft: 1088 corp: 124/57Kb lim: 60000 exec/s: 56371 rss: 402Mb
+Done 1747517 runs in 31 second(s)
+stat::number_of_executed_units: 1747517
+stat::average_exec_per_sec:     56371
+stat::new_units_added:          122
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              402
+
+== suite_serde_decode
+INFO:        0 files found in fuzz/corpus/suite_serde_decode
+INFO:        3 files found in <generated seeds>/suite_serde_decode
+INFO: seed corpus: files: 3 min: 14b max: 23b total: 53b rss: 40Mb
+#4	INITED cov: 387 ft: 419 corp: 3/53b exec/s: 0 rss: 42Mb
+#607172	DONE   cov: 1940 ft: 4684 corp: 1531/42Kb lim: 648 exec/s: 19586 rss: 523Mb
+Done 607172 runs in 31 second(s)
+stat::number_of_executed_units: 607172
+stat::average_exec_per_sec:     19586
+stat::new_units_added:          4116
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              523
+
+== transaction_decode
+INFO:       64 files found in fuzz/corpus/transaction_decode
+INFO: seed corpus: files: 64 min: 1b max: 54610b total: 183748b rss: 41Mb
+#66	INITED cov: 742 ft: 1330 corp: 54/162Kb exec/s: 0 rss: 44Mb
+#177807	DONE   cov: 829 ft: 1513 corp: 99/331Kb lim: 55360 exec/s: 5735 rss: 446Mb
+Done 177807 runs in 31 second(s)
+stat::number_of_executed_units: 177807
+stat::average_exec_per_sec:     5735
+stat::new_units_added:          220
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              446
+
+== workload_parse
+INFO:        0 files found in fuzz/corpus/workload_parse
+INFO:        5 files found in <generated seeds>/workload_parse
+INFO: seed corpus: files: 5 min: 1961b max: 16979b total: 31225b rss: 41Mb
+#7	INITED cov: 2365 ft: 3391 corp: 5/29Kb exec/s: 0 rss: 47Mb
+#21047	DONE   cov: 3462 ft: 12475 corp: 826/4664Kb lim: 16384 exec/s: 678 rss: 491Mb
+Done 21047 runs in 31 second(s)
+stat::number_of_executed_units: 21047
+stat::average_exec_per_sec:     678
+stat::new_units_added:          1149
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              491
+

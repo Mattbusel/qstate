@@ -17,8 +17,8 @@ never been independently audited.
 `signer_index = id - 1`), `1 <= t <= n <= 255`. The same `t` is used for signing policy and for custody in the demo and
 the simulator; the library allows them to differ.
 
-**Per-node secrets.** Each node holds one 32-byte `MasterSeed` per key epoch. Its hybrid secret key (ML-DSA-87 plus
-SLH-DSA-SHAKE-256f or -256s) is a deterministic function of that seed (`src/keys.rs`). Each node also holds, for
+**Per-node secrets.** Each node holds one 32-byte `MasterSeed` per key epoch. Its secret key (by default ML-DSA-87 plus
+SLH-DSA-SHAKE-256f; any of the 51 suites of section 2.1) is a deterministic function of that seed (`src/keys.rs`). Each node also holds, for
 every node's seed, one Shamir custody share and a secret 32-byte commitment salt per share epoch.
 
 **Two clocks.** qstate has two kinds of epoch, and the distinction matters for every temporal claim:
@@ -35,18 +35,22 @@ on chain less often than it refreshes custody would behave.
 **Synchrony assumption (gap G5).** A refresh round is a synchronous, atomic step: every honest node receives every
 contribution addressed to it, validates all of them, and applies them before the round is over; the adversary is not
 resident on a node while that node runs the round (it may be resident before and after, see section 2.2). Message
-delivery is reliable and authenticated. None of this is implemented: the library provides the per-node computations
-(`ZeroPolyDealing::new`, `validate_refresh`, `refresh_share_in_place`) and the in-process `Committee` helper; the demo
-uses in-process `mpsc` channels whose `from` field is trusted as if authenticated.
+delivery is reliable and authenticated. None of this is implemented securely: the library provides the per-node
+computations (`ZeroPolyDealing::new`, `validate_refresh`, `refresh_share_in_place`) and the in-process `Committee`
+helper; the demo uses in-process `mpsc` channels whose `from` field is trusted as if authenticated; the evaluation lab
+network (section 5, `docs/PROTOCOL.md`) runs the same rounds over plaintext, unauthenticated HTTP with injected delay
+and loss, and handles lost messages explicitly, but it does not provide authenticated or private channels.
 
 **Ledger.** `chain::Ledger` is a single, honest state machine (a stand-in for whatever consensus a deployment uses).
 It is the public record of each account's current `KeySet` and nonce. Its rules are assumed to be evaluated
 correctly; consensus, forks and networking are out of scope.
 
-**Coordinator (demo only).** The distributed demo has a coordinator thread that starts refresh rounds, collects
-signatures and starts recoveries. Nodes accept control messages only from it and release custody shares for recovery
-only to the share's owner. The coordinator is trusted for liveness and for binding an owner's address to a machine
-during recovery (section 2.5).
+**Coordinator (demo and lab network).** The distributed demo has a coordinator thread, and the evaluation lab network
+(`crates/qstate-node`, section 5) a coordinator process, that starts refresh rounds, collects signatures, starts
+rotations and recoveries and, in the lab, owns the synthetic ledger and hosts the simulated adversary. Nodes accept
+control messages only from it and release custody shares for recovery only to the share's owner. The coordinator is
+trusted for liveness and for binding an owner's address to a machine during recovery (section 2.5). In the lab
+"only from it" means "carrying `from = 0` and the current session id", which is not authentication (section 5).
 
 ### Assets
 
@@ -85,6 +89,22 @@ assumptions, not against a failure of SHAKE256. Both halves sign a bound message
 version and the SLH parameter id, so a half stripped from a hybrid signature is not a valid single-algorithm
 signature on the original message (non-separability, in the sense of Bindel et al. 2017) **[A]**, tested by the tamper
 properties in `tests/properties.rs` **[E]**.
+
+**Selectable suites (added Dec 6 with the evaluation build).** The table above is the default suite. Every node key
+can instead use any of 51 suites (`qstate suites`, `src/suite.rs`): a hybrid of ML-DSA-44/65/87 with any SLH-DSA
+SHAKE or SHA2 parameter set (36 suites), ML-DSA alone (3) or SLH-DSA alone (12). Their claims are the standards' own:
+
+| choice | NIST category claimed | what changes relative to the default |
+|---|---|---|
+| ML-DSA-44 / -65 / -87 | 2 / 3 / 5 (FIPS 204) | lower lattice parameters for 44 and 65 |
+| SLH-DSA-*-128s/f, -192s/f, -256s/f (SHAKE or SHA2) | 1 / 3 / 5 (FIPS 205) | SHA2 sets rest on SHA-256/SHA-512 properties instead of SHAKE256 |
+| hybrid ML-DSA-x + SLH-DSA-y | the lower of the two halves (reported by `nist_category()`) | the weaker half bounds the claim; the OR-composition argument above holds per suite |
+| ML-DSA only | ML-DSA's | **no hedge**: a break of Module-LWE/SIS (or of the implementation) breaks every key; no hash-based fallback |
+| SLH-DSA only | SLH-DSA's | **no hedge** against a hash-function failure; much larger and slower signatures |
+
+Single-algorithm suites exist for comparisons (the evaluation's static-key and per-algorithm baselines); they give up
+the hybrid's "either assumption suffices" property. The ACVP check (`tests/acvp.rs`, `qstate-eval security --only
+primitive-conformance`) covers every ML-DSA and SLH-DSA parameter set exposed.
 
 Other hash uses: key and key-set fingerprints and `txid`/`wtxid` are SHA3-256 (256-bit output); the transaction
 sighash is a 64-byte SHAKE256 output so that its collision resistance matches category 5 (`DESIGN.md`, chain notes).
@@ -200,7 +220,7 @@ append a junk authorization to a valid signed transaction. The result has the sa
 verification), but it changes no state, and the honest variant still applies. Relays and mempools must deduplicate
 by `wtxid`, which commits to the authorizations (regression test `junk_authorization_keeps_txid_but_not_wtxid`).
 
-Not covered: transport-level replay (no transport is implemented), mempool flooding and other denial of service.
+Not covered: transport-level replay (the lab network's plaintext HTTP has none of its own beyond session ids and round numbers, section 5), mempool flooding and other denial of service.
 
 ### 2.5 Compromised participants
 
@@ -275,14 +295,119 @@ A malicious owner can deal bad shares of its own seed; this only harms its own r
 
 ## 4. Assumptions, collected
 
-1. ML-DSA-87 and SLH-DSA-SHAKE-256f/s are unforgeable as claimed by FIPS 204 and FIPS 205, and the RustCrypto
-   implementations used are correct (not audited by us or, per their READMEs, by anyone).
+1. ML-DSA-87 and SLH-DSA-SHAKE-256f/s (or the selected suite's algorithms, section 2.1) are unforgeable as claimed by
+   FIPS 204 and FIPS 205, and the RustCrypto implementations used are correct (not audited by us or, per their
+   READMEs, by anyone).
 2. SHAKE256 and SHA3-256 behave as one-way functions, PRFs and collision-resistant hashes at their output lengths.
 3. The OS CSPRNG (`getrandom` through `rand` 0.10) is sound on every node.
 4. Refresh rounds are synchronous and atomic; the adversary is not resident on a node while it runs a round or an
-   evolution; channels are authenticated and private.
+   evolution; channels are authenticated and private. **The lab network does not meet the last part** (plaintext,
+   unauthenticated HTTP; section 5): its results describe the protocol's behaviour under its simulated failures, not
+   the security of its transport.
 5. Dealers in refresh are honest (passive adversary for custody).
 6. Erasure of old shares, seeds and keys works, except where section 2.3 says it does not.
 7. At most `t - 1` distinct nodes are corrupted within any custody epoch (custody goals) and within any key epoch
    (signing goals).
 8. The ledger evaluates its rules honestly and is the authority on each account's current key set.
+
+## 5. The evaluation lab network and its Docker deployment
+
+The evaluation infrastructure (`crates/qstate-node`, `deploy/`, `docs/PROTOCOL.md`) runs the protocol over HTTP so that
+latency, loss, crashes and compromises can be exercised. It is a **lab**, and its trust model is weaker than section 1
+assumes for a deployment:
+
+- **Coordinator trust.** One coordinator drives every round, owns the synthetic ledger and hosts the simulated
+  adversary. It never receives a share, seed, salt or signing key (enforced by `tests/secret_leak.rs`), but it decides
+  who deals, signs, commits, crashes and recovers. A malicious coordinator is out of scope.
+- **Plaintext, unauthenticated transport.** Node-to-node and coordinator-to-node messages are JSON over plain HTTP
+  (internal API, port 9000). Custody shares, refresh contributions and recovery shares cross it in plaintext. Control
+  messages are accepted when their `from` field says `0` (the coordinator) and they carry the current session id; the
+  session id is not a secret (it is in `GET /api/v1/network` and in each node's health answer). **Anyone who can reach
+  a node's port 9000 can impersonate the coordinator**: ask for an authorization on an arbitrary transaction, wipe a
+  node, start deals or recoveries, or read shares off the wire. This is research gap G5 plus the lab simplification in
+  `DESIGN.md`; post-quantum authenticated channels are not provided.
+- **The only protection is reachability.** Outside Docker every listener binds to `127.0.0.1` by default
+  (`qstate-node lab`, `coordinator` and `node`). In Docker the internal API stays on the compose network and only the
+  public port is published, on `127.0.0.1` unless `QSTATE_BIND` says otherwise. Do not publish port 9000 or run the lab
+  on a network you do not control.
+- **Unauthenticated control API.** The public REST API (`docs/api/openapi.yaml`) can reset the network, crash and
+  compromise nodes, start workloads and start evaluation runs, with no authentication. Browser-borne attacks are
+  limited: the `Host` header must name an allowed host (DNS rebinding), cross-origin or cross-site state-changing
+  requests and CORS-simple content types are refused, event streams are capped, and evaluation runs started through
+  the API are held to a budget, can be cancelled and are killed after `QSTATE_EVAL_MAX_SECONDS`. A local process can
+  still do anything the API allows.
+- **Simulated adversary, two evidence levels.** A node's compromise endpoint returns public metadata only; no secret
+  leaves a node through it. In lab mode (one process) the adversary instead copies node memory in-process, through a
+  hook of the node implementation (`NodeShared::read_memory`), never over the wire, and proves what it claims
+  (reconstruction, key derivation compared with the real public key, a forged theft run through `Ledger::validate`,
+  never applied). In Docker mode nodes report only what was read (public metadata), and capabilities are
+  **inferred** by the same rules (`evidence: metadata-inference`). Neither is cryptanalysis; both are simulated
+  operational attacks (classical simulation; no quantum cryptanalysis performed).
+- **Failure handling is part of the model.** A node that misses a refresh commit is told to erase its old shares (and is
+  reported in `stale_custody_nodes` until it confirms); a custody deal that fails leaves custody consistent and is
+  retried; a node that loses its memory outside the crash API is found by a health probe and treated as crashed. Until
+  an erasure is confirmed, the one-epoch custody claim does not hold for that node's shares.
+- **Resource limits.** Docker's per-container CPU and memory caps apply to the live network's containers. Reports from
+  `qstate-eval` are produced by one process (in Docker: inside the coordinator container), which records the cgroup
+  memory limit it actually ran under; `network.memory_limit_mb` is recorded, not enforced, by `qstate-eval`.
+
+## 6. Simulated operational attacks versus quantum cryptanalysis
+
+Everything the evaluation infrastructure calls an attack (`qstate-eval security`, the lab's compromise endpoint and
+automatic schedule, the dashboard's adversary panels, `examples/adversary_sim`) is a **simulated operational attack
+(classical simulation; no quantum cryptanalysis performed)**, and every report, API response, event and dashboard panel
+that shows one carries that label. The two kinds of question are different and the infrastructure answers only one:
+
+| question | what answers it here | what does not |
+|---|---|---|
+| Are ML-DSA and SLH-DSA hard to break, for classical or quantum computers? | nothing in this repository. qstate relies on FIPS 204 / FIPS 205 and their stated assumptions (section 2.1); `primitive-conformance` checks only that the implementations reproduce NIST's ACVP vectors (functional correctness, not security) | no cryptanalysis, quantum or classical, is performed; no quantum computer or quantum simulator is used; nothing tests or proves quantum resistance |
+| If an attacker steals, leaks, replays or forges *state* (shares, seeds, keys, authorizations, transactions) over time, what can it do and for how long? | the simulator and the security checks, run against the real library objects (real shares, real refresh rounds, the real ratchet, real signatures and the real ledger); the lab's adversary against running nodes | the attacker is given the capabilities you configure (read shares, read seeds, memory snapshots, malicious dealing, crashes); how a real attacker would obtain them (exploits, side channels, insiders) is not modelled |
+
+So a PASS means "under these parameters and these simulated capabilities, the property held in every recorded sample";
+it never means "secure against quantum computers". A BOUNDARY marks where the design stops by construction (for example
+`k >= t` corrupted nodes in one epoch). Statements about quantum resistance in this repository are limited to "uses
+FIPS 204/205 algorithms whose security rests on their stated assumptions".
+
+The simulator's own simplifications are stated in every report that uses it: perfect erasure unless
+`retained_stale_epochs` is set, a passive adversary during refresh unless a malicious-dealer capability is set, no
+network timing (gap G5), and one simulator epoch per refresh interval.
+
+## 7. REST API, dashboard and reports (outputs)
+
+- **No secret material in any output.** API responses, server-sent events, log lines, reports (JSON, CSV, Markdown,
+  HTML) and the dashboard carry public data only: fingerprints, epochs, counts, timings, sizes, statuses. Seeds,
+  custody shares, refresh contributions, salts and signing keys are never serialized to them. Enforced by tests that
+  search every output for every secret a run created, in several encodings: `crates/qstate-node/tests/secret_leak.rs`
+  (every public route, the SSE stream and the logs), `crates/qstate-eval/tests/secret_leak.rs` (every report file) and
+  `crates/qstate-adapters/tests/secret_leak.rs` (evaluation JSON and CSV) **[E]**. A test can only find what it looks
+  for; the encodings searched are listed in each file.
+- **Dashboard.** Static HTML, JavaScript and CSS compiled into `qstate-node`, served with a strict Content-Security-Policy
+  (same origin only, no inline script or style, no external assets); every server string is inserted as text, never
+  parsed as HTML (`crates/qstate-node/tests/dashboard.rs`). It reads only the public API, so it can show nothing the API
+  does not.
+- **Report metadata.** Reports record the machine (CPU, cores, memory, OS), git commit, crate versions, configuration
+  and command line, without host or user names. Known exception: a run started through the API when the coordinator's
+  `--reports-dir` is an absolute path records that path in the command line, which can include the OS user name (use a
+  relative reports directory, as the defaults and the Docker image do).
+- **Unauthenticated control.** The REST API itself has no authentication (section 5): whoever can reach it can reset the
+  network, crash and compromise nodes and start evaluation runs. Its outputs are public by design.
+
+## 8. Blockchain adapters
+
+`crates/qstate-adapters` ([`ADAPTERS.md`](ADAPTERS.md)) are experimental and **application-level**: qstate authorizes a
+chain-native digest off chain and a policy gate releases it once to the chain's existing classical signer. Consequences:
+
+- **On-chain security is unchanged and not post-quantum.** The transaction that reaches Bitcoin, Ethereum or Solana is
+  still authorized by ECDSA / Schnorr, ECDSA or Ed25519. An adversary that can forge those signatures (for example with
+  a cryptographically relevant quantum computer) or that reaches the classical key without going through the gate
+  bypasses qstate entirely.
+- **The gate and the classical key are a single point of trust.** They run in one process in these adapters; the
+  `secp256k1` secret key type is not zeroized on drop. Keys are synthetic.
+- **Native on-chain verification is `requires-consensus-change`.** Each adapter lists such capabilities (for example a
+  Bitcoin output type verified with ML-DSA / SLH-DSA, an Ethereum precompile, a Solana syscall) as not implemented; a
+  unit test fails if one claims to be implemented. The proposals cited (BIP-360, EIP-8051, EIP-8355) are drafts.
+- **Custody workflow** is an in-process model: `qstate::Committee` holds every share of a sharing (a stand-in for `n`
+  custodians), there is no authenticated transport, recovery authorization is a single point of trust, refresh is not
+  verifiable (gap G2), and the signed, hash-chained audit log detects truncation only against an anchored head.
+- **Workloads are public.** Workload files and evaluation outputs contain no secrets and must not be given real keys or
+  customer data.

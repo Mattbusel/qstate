@@ -13,6 +13,8 @@
 //! * Hybrid ML-DSA-87 + SLH-DSA: sign/verify round trip and single-bit tamper rejection of the
 //!   message, the context, each signature half and the encoded signature (few cases: signing is
 //!   slow).
+//! * Signature suites: for every one of the 51 suites, random public keys and signatures of the exact
+//!   length decode, round-trip, and never verify; mutated ones never panic a decoder.
 //! * Encodings: `decode(encode(x)) == x` for transactions and signed transactions; every public
 //!   decoder (transaction, signed transaction, hybrid signature, public key, share, refresh
 //!   contribution, key set, key set transition, rotation statement, authorization) never panics on
@@ -35,13 +37,13 @@ use qstate::chain::{AccountId, Payload, SignedTransaction, Transaction};
 use qstate::hash::sha3_256_ds;
 use qstate::hybrid::{self, HybridSignature, SIGNATURE_VERSION};
 use qstate::keys::{
-    HybridPublicKey, HybridSecretKey, MasterSeed, ML_DSA_87_SIG_LEN, PUBLIC_KEY_LEN, PUBLIC_KEY_VERSION, SlhParams,
+    HybridPublicKey, HybridSecretKey, ML_DSA_87_SIG_LEN, MasterSeed, PUBLIC_KEY_LEN, PUBLIC_KEY_VERSION, SlhParams,
 };
 use qstate::policy::{Authorization, KEYSET_VERSION, KeySet, KeySetTransition};
 use qstate::proactive::{Committee, ZeroShare};
 use qstate::ratchet::RotationStatement;
 use qstate::shamir::{self, Params, Share};
-use qstate::Error;
+use qstate::{Error, SignatureSuite};
 
 // ---------------------------------------------------------------------------------------------
 // Fixtures
@@ -70,7 +72,9 @@ fn pool_pk(i: usize) -> HybridPublicKey {
 
 /// Per-(dealer, epoch) refresh randomness derived from one test seed.
 fn dealer_rng(seed: [u8; 32]) -> impl Fn(u8, u64) -> ChaCha20Rng + Sync {
-    move |dealer, epoch| ChaCha20Rng::from_seed(sha3_256_ds("test-dealer-rng", &[&seed, &[dealer], &epoch.to_le_bytes()]))
+    move |dealer, epoch| {
+        ChaCha20Rng::from_seed(sha3_256_ds("test-dealer-rng", &[&seed, &[dealer], &epoch.to_le_bytes()]))
+    }
 }
 
 /// `(t, n, picked indices)` with `t_min <= t <= n <= n_max` and `t` distinct indices from `1..=n`
@@ -238,15 +242,15 @@ fn check_hybrid(
 ) -> Result<(), TestCaseError> {
     let sk = &pool()[key];
     let pk = sk.public_key();
-    let params = sk.params();
+    let suite = sk.suite();
     let sig = hybrid::sign_with_rng(sk, msg, ctx, &mut ChaCha20Rng::from_seed(rng_seed)).unwrap();
-    prop_assert_eq!(sig.params, params);
+    prop_assert_eq!(sig.suite, suite);
     prop_assert_eq!(sig.ml_dsa.len(), ML_DSA_87_SIG_LEN);
-    prop_assert_eq!(sig.slh_dsa.len(), params.signature_len());
+    prop_assert_eq!(sig.slh_dsa.len(), suite.slh_dsa_signature_len());
     prop_assert!(hybrid::verify(pk, msg, ctx, &sig));
 
     let encoded = sig.to_bytes();
-    prop_assert_eq!(encoded.len(), HybridSignature::encoded_len(params));
+    prop_assert_eq!(encoded.len(), HybridSignature::encoded_len(suite));
     prop_assert_eq!(&HybridSignature::from_bytes(&encoded).unwrap(), &sig);
 
     // Another key never accepts it.
@@ -338,8 +342,10 @@ proptest! {
 fn arb_transition() -> impl Strategy<Value = KeySetTransition> {
     let members = || subsequence((0..6usize).collect::<Vec<_>>(), 1..=4).prop_shuffle();
     (0u64..u64::MAX, members(), members(), any::<Index>(), any::<Index>()).prop_map(|(epoch, cur, new, t1, t2)| {
-        let current = KeySet::new(epoch, t1.index(cur.len()) as u8 + 1, cur.iter().map(|&i| pool_pk(i)).collect()).unwrap();
-        KeySetTransition::new(&current, t2.index(new.len()) as u8 + 1, new.iter().map(|&i| pool_pk(i)).collect()).unwrap()
+        let current =
+            KeySet::new(epoch, t1.index(cur.len()) as u8 + 1, cur.iter().map(|&i| pool_pk(i)).collect()).unwrap();
+        KeySetTransition::new(&current, t2.index(new.len()) as u8 + 1, new.iter().map(|&i| pool_pk(i)).collect())
+            .unwrap()
     })
 }
 
@@ -366,13 +372,14 @@ fn arb_tx() -> impl Strategy<Value = Transaction> {
 
 /// Structurally valid but cryptographically meaningless signatures (random bytes of the exact
 /// lengths): enough for encoding tests, which never verify.
-fn junk_sig(params: SlhParams, seed: u64) -> HybridSignature {
+fn junk_sig(suite: impl Into<SignatureSuite>, seed: u64) -> HybridSignature {
+    let suite = suite.into();
     let mut rng = ChaCha20Rng::seed_from_u64(seed);
-    let mut ml_dsa = vec![0u8; ML_DSA_87_SIG_LEN];
-    let mut slh_dsa = vec![0u8; params.signature_len()];
+    let mut ml_dsa = vec![0u8; suite.ml_dsa_signature_len()];
+    let mut slh_dsa = vec![0u8; suite.slh_dsa_signature_len()];
     rng.fill_bytes(&mut ml_dsa);
     rng.fill_bytes(&mut slh_dsa);
-    HybridSignature { params, ml_dsa, slh_dsa }
+    HybridSignature { suite, ml_dsa, slh_dsa }
 }
 
 fn arb_signed_tx() -> impl Strategy<Value = SignedTransaction> {
@@ -556,7 +563,7 @@ proptest! {
         let share = shamir::split(&secret, &Params::new(2, 3).unwrap(), &mut ChaCha20Rng::from_seed(seed)).unwrap().remove(0);
         let zero = ZeroShare::new(1, 2, 7, secret.clone()).unwrap();
         let statement = RotationStatement {
-            params: SlhParams::Shake256f,
+            suite: SignatureSuite::DEFAULT,
             from_epoch: 3,
             to_epoch: 4,
             old_fingerprint: pool_pk(0).fingerprint(),
@@ -662,5 +669,37 @@ proptest! {
         // And under a real key.
         let real = if params_small { 4 } else { 0 };
         prop_assert!(!hybrid::verify(&pool_pk(real), &msg, b"", &sig));
+    }
+
+    /// Every suite: a random public key and a random signature of exactly the suite's lengths decode
+    /// (ML-DSA and SLH-DSA verifying keys accept every bit pattern), round-trip, never verify, and
+    /// their mutations never panic any decoder. Drives junk through all 3 ML-DSA and 12 SLH-DSA
+    /// parsers and verifiers.
+    #[test]
+    fn every_suite_decodes_random_keys_and_signatures_without_verifying(
+        suite_index in 0usize..51,
+        key_seed in any::<u64>(),
+        sig_seed in any::<u64>(),
+        msg in prop::collection::vec(any::<u8>(), 0..32),
+        muts in arb_mutations(),
+    ) {
+        let suite = SignatureSuite::list_all()[suite_index];
+        let mut body = vec![0u8; suite.encoded_public_key_len()];
+        ChaCha20Rng::seed_from_u64(key_seed).fill_bytes(&mut body);
+        body[0] = PUBLIC_KEY_VERSION;
+        body[1] = suite.code();
+        let pk = HybridPublicKey::from_bytes(&body).unwrap();
+        prop_assert_eq!(pk.suite(), suite);
+        prop_assert_eq!(pk.as_bytes(), &body[..]);
+        let sig = junk_sig(suite, sig_seed);
+        let enc = sig.to_bytes();
+        prop_assert_eq!(enc.len(), suite.encoded_signature_len());
+        prop_assert_eq!(&HybridSignature::from_bytes(&enc).unwrap(), &sig);
+        let r = hybrid::verify_report(&pk, &msg, b"", &sig);
+        prop_assert!(!r.valid(), "{:?}", r);
+        prop_assert_eq!(r.ml_dsa, suite.ml_dsa().is_none());
+        prop_assert_eq!(r.slh_dsa, suite.slh_dsa().is_none());
+        decode_all(&mutate(enc, &muts))?;
+        decode_all(&mutate(body, &muts))?;
     }
 }

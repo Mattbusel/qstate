@@ -7,21 +7,49 @@
 //!   [`Committee::deal`] and proactively refreshed with the real HJKY round
 //!   ([`Committee::refresh_round_with`]) every `refresh_period` epochs.
 //! * **Layer A, signing.** Every node owns an evolving key state. With [`KeyModel::FullHybrid`] it
-//!   is a real [`NodeKeyState`] (ML-DSA-87 + SLH-DSA keys re-derived at every evolution). With
+//!   is a real [`NodeKeyState`] (keys of the configured [`SignatureSuite`], ML-DSA-87 +
+//!   SLH-DSA-SHAKE-256f by default, re-derived at every evolution). With
 //!   [`KeyModel::SeedOnly`] the node keeps only its [`MasterSeed`] and evolves it with the identical
 //!   ratchet function (`ratchet::ratchet_seed`, which `NodeKeyState` itself calls), skipping key
 //!   generation. The hybrid key is a deterministic function of the seed, so both models give the
 //!   same results; a test checks this.
-//! * **The adversary** corrupts up to `k` nodes per epoch according to a [`Strategy`] and copies
-//!   what each corrupted node holds at that moment: its current Shamir share (plus, when erasure is
-//!   modeled as failing, the stale shares the node did not erase) and its current seed.
+//! * **The adversary** corrupts up to `k` nodes in every `compromise_every`-th epoch according to a
+//!   [`Strategy`] and, depending on its [`Capabilities`], copies what each corrupted node holds at
+//!   that moment: its current Shamir share (`read_shares`), its current seed (`read_seed`), and,
+//!   when erasure is modeled as failing, the stale shares the node did not erase
+//!   (`memory_snapshot`). It may also crash the node for the rest of the epoch (`crash`) or make it
+//!   deal a malicious refresh polynomial (`malicious_dealer`, see below).
 //!
 //! The policy layer is modeled abstractly so this module does not depend on `policy`: the adversary
-//! "can sign in epoch `e`" iff it holds the *current* key of at least `t` nodes.
+//! "can sign in epoch `e`" iff it holds the *current* key of at least `t` nodes. Keys evolve at
+//! every `rotation_every_refreshes`-th completed refresh (1 = every refresh, the default; 0 = never),
+//! because in a deployment signing keys change only when the key set rotates, which costs an
+//! on-chain transaction, while custody shares refresh cheaply (DESIGN.md Finding 1).
+//!
+//! # Active capabilities
+//!
+//! * **Crash.** A crashed node is offline from its corruption until the end of the epoch and misses
+//!   the refresh at its end. An epoch with fewer than `t` live nodes has no liveness (the honest
+//!   side cannot sign), and a refresh boundary with fewer than `t` live nodes cannot run: the
+//!   refresh and any key evolution due there are skipped, so the current share epoch and key epoch
+//!   last longer ([`SimReport::refreshes_skipped`]). Nodes that missed a completed refresh are
+//!   assumed to catch up through share recovery (modeled as receiving their refreshed share).
+//! * **Malicious dealer.** A node corrupted in epoch `e` deals a malicious zero-share polynomial in
+//!   the refresh at the end of `e` (the adversary's code is still running there, which is stronger
+//!   than the passive timeline below). [`DealerAttack::ShiftSecret`] adds a nonzero constant to
+//!   every evaluation: all shares stay on one degree `t - 1` polynomial whose constant term is no
+//!   longer the secret, so no consistency check can notice. [`DealerAttack::Inconsistent`] adds an
+//!   error to one recipient's evaluation: the shares no longer lie on one polynomial, which a check
+//!   over more than `t` shares detects (without telling who cheated). The adversary knows what it
+//!   injected and corrects the shares it later captures. [`SimReport::dealer`] records, for every
+//!   share epoch after the first malicious dealing, whether the sharing is intact, corrupted and
+//!   detected by a consistency check over all `n` shares, or corrupted and undetected. This is the
+//!   research gap G2 (no post-quantum verifiable secret sharing), made measurable.
 //!
 //! # Timeline of one epoch `e`
 //!
-//! 1. The adversary picks its targets for epoch `e` and copies their state.
+//! 1. If `e` is a multiple of `compromise_every`, the adversary picks its targets for epoch `e` and
+//!    copies (or crashes) them; in other epochs it does nothing new.
 //! 2. Signing capability is evaluated. A captured key counts only if the adversary can turn it into
 //!    the node's current key: it was captured in the current key epoch, or the adversary runs the
 //!    ratchet forward itself, guessing empty fresh entropy. That guess is right for
@@ -29,8 +57,10 @@
 //!    entropy the adversary never saw). The guess is checked against the node's real state: the seed
 //!    in `SeedOnly`, the hybrid public-key fingerprint in `FullHybrid` (which is exactly what a real
 //!    attacker can check, public keys being public).
-//! 3. If `(e + 1)` is a multiple of `refresh_period`, shares are refreshed and key states evolve
-//!    (unless [`RatchetMode::Off`]). The adversary is not resident during this step.
+//! 3. If `(e + 1)` is a multiple of `refresh_period`, shares are refreshed (unless crashes left
+//!    fewer than `t` nodes live) and, at every `rotation_every_refreshes`-th completed refresh, key
+//!    states evolve (unless [`RatchetMode::Off`]). A passive adversary is not resident during this
+//!    step; a malicious dealer's code is (see "Active capabilities").
 //!
 //! A node the adversary occupies *across* a refresh is modeled, as in Herzberg, Jarecki, Krawczyk
 //! and Yung (CRYPTO 1995), by corrupting it in both adjacent epochs. Nothing is lost by this
@@ -59,10 +89,14 @@
 //!
 //! Out of scope, stated so nobody reads more into the numbers:
 //!
-//! * The adversary is *passive*: it copies state but never deals malicious refresh polynomials. An
-//!   active adversary can corrupt (not learn) the secret, because refresh dealings are not
-//!   verifiable post-quantum (DESIGN.md research gap G2).
-//! * Erasure is perfect unless `retained_stale_epochs > 0` (gap G3 is about why it may not be).
+//! * By default the adversary is *passive*: it copies state but never deals malicious refresh
+//!   polynomials. With the `malicious_dealer` capability it can corrupt (not learn) the secret,
+//!   because refresh dealings are not verifiable post-quantum (DESIGN.md research gap G2); the
+//!   simulator shows the corruption and what a consistency check sees, it does not fix it.
+//! * Erasure is perfect unless `retained_stale_epochs > 0` (gap G3 is about why it may not be);
+//!   the stale copies reach the adversary only with the `memory_snapshot` capability.
+//! * The simulation is a classical model of operational attacks (stealing state). No cryptanalysis,
+//!   quantum or classical, of ML-DSA, SLH-DSA or SHAKE is performed or implied.
 //!   One known imperfection needs no extra rule: `ml-dsa` leaves per-signature intermediates in
 //!   memory that expose the ML-DSA half of keys a node has already erased (DESIGN.md G3). A corrupted
 //!   node already yields its full current key here, and an earlier key epoch's ML-DSA half gives no
@@ -98,10 +132,11 @@ use zeroize::Zeroizing;
 
 use crate::hash::shake256_ds;
 use crate::hybrid;
-use crate::keys::{MasterSeed, SlhParams};
-use crate::proactive::Committee;
+use crate::keys::MasterSeed;
+use crate::proactive::{self, Committee, ZeroPolyDealing, ZeroShare};
 use crate::ratchet::{NodeKeyState, ratchet_seed};
 use crate::shamir::{self, Params, Share};
+use crate::suite::SignatureSuite;
 use crate::{Error, Result};
 
 /// Default cap on reconstruction attempts per category (same-epoch subsets, cross-epoch mixes).
@@ -129,6 +164,8 @@ const PROBE_CTX: &[u8] = b"qstate-sim";
 
 /// How the adversary chooses which nodes to corrupt in each epoch.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
 pub enum Strategy {
     /// `k` distinct nodes chosen uniformly at random every epoch.
     Random,
@@ -145,26 +182,54 @@ pub enum Strategy {
     /// Targets nodes whose share of the current share epoch it does not have yet; among those, nodes
     /// never corrupted first, then the least recently corrupted; random tie-break.
     AdaptiveGreedy,
+    /// [`Strategy::AdaptiveGreedy`] restricted to a target list: an adversary that knows which nodes
+    /// matter (for example the signers of one account) and spends every corruption on them. An
+    /// empty list means nodes `1..=t`. Each epoch corrupts `min(k, list length)` listed nodes.
+    Targeted(Vec<u8>),
 }
 
 impl Strategy {
     /// Short human-readable label (for tables).
     pub fn label(&self) -> String {
+        let list = |set: &[u8]| set.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
         match self {
             Strategy::Random => "random".into(),
             Strategy::Fixed(set) if set.is_empty() => "fixed[1..k]".into(),
-            Strategy::Fixed(set) => {
-                let list: Vec<String> = set.iter().map(|i| i.to_string()).collect();
-                format!("fixed[{}]", list.join(","))
-            }
+            Strategy::Fixed(set) => format!("fixed[{}]", list(set)),
             Strategy::SlidingWindow { stride: 0 } => "sliding/k".into(),
             Strategy::SlidingWindow { stride } => format!("sliding/{stride}"),
             Strategy::AdaptiveGreedy => "greedy".into(),
+            Strategy::Targeted(set) if set.is_empty() => "targeted[1..t]".into(),
+            Strategy::Targeted(set) => format!("targeted[{}]", list(set)),
         }
     }
 
-    fn pick(&self, e: u64, n: u8, k: u8, rng: &mut ChaCha20Rng, view: &AdversaryView<'_>) -> Vec<u8> {
+    /// Largest number of distinct nodes this strategy can ever corrupt (its reach): `k` for a fixed
+    /// set, the list length (or `t`) for a target list, `n` otherwise.
+    pub fn reach(&self, n: u8, t: u8, k: u8) -> u8 {
+        match self {
+            Strategy::Fixed(_) => k.min(n),
+            Strategy::Targeted(set) if set.is_empty() => t.min(n),
+            Strategy::Targeted(set) => (set.len() as u8).min(n),
+            _ => n,
+        }
+    }
+
+    fn pick(&self, e: u64, cfg: &SimConfig, rng: &mut ChaCha20Rng, view: &AdversaryView<'_>) -> Vec<u8> {
+        let (n, k) = (cfg.n, cfg.k);
         let ku = k as usize;
+        // (has current share, recency rank: 0 = never corrupted, else last epoch + 1, tie-break)
+        let greedy = |pool: &mut dyn Iterator<Item = u8>, rng: &mut ChaCha20Rng| -> Vec<u8> {
+            let mut cand: Vec<(bool, u64, u64, u8)> = pool
+                .map(|i| {
+                    let tie = rng.next_u64();
+                    let last = view.last_corrupted[(i - 1) as usize].map_or(0, |x| x + 1);
+                    (view.loot.has(i, view.share_epoch), last, tie, i)
+                })
+                .collect();
+            cand.sort_unstable();
+            cand.into_iter().take(ku).map(|c| c.3).collect()
+        };
         let mut out: Vec<u8> = match self {
             Strategy::Random => {
                 let mut pool: Vec<u8> = (1..=n).collect();
@@ -183,18 +248,9 @@ impl Strategy {
                 let start = ((e % n64) * (s % n64)) % n64;
                 (0..k as u64).map(|j| ((start + j) % n64) as u8 + 1).collect()
             }
-            Strategy::AdaptiveGreedy => {
-                // (has current share, recency rank: 0 = never corrupted, else last epoch + 1, tie-break)
-                let mut cand: Vec<(bool, u64, u64, u8)> = (1..=n)
-                    .map(|i| {
-                        let tie = rng.next_u64();
-                        let last = view.last_corrupted[(i - 1) as usize].map_or(0, |x| x + 1);
-                        (view.loot.has(i, view.share_epoch), last, tie, i)
-                    })
-                    .collect();
-                cand.sort_unstable();
-                cand.into_iter().take(ku).map(|c| c.3).collect()
-            }
+            Strategy::AdaptiveGreedy => greedy(&mut (1..=n), rng),
+            Strategy::Targeted(set) if set.is_empty() => greedy(&mut (1..=cfg.t), rng),
+            Strategy::Targeted(set) => greedy(&mut set.iter().copied(), rng),
         };
         out.sort_unstable();
         out
@@ -203,6 +259,8 @@ impl Strategy {
 
 /// How node key states evolve at each refresh boundary.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
 pub enum RatchetMode {
     /// Keys never change (static keys).
     Off,
@@ -227,25 +285,164 @@ impl RatchetMode {
 
 /// How much of the Layer A key machinery the simulator instantiates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
 pub enum KeyModel {
     /// Seeds only, evolved with the real ratchet function; capability is checked by comparing seeds
     /// (constant time). Fast; use it for sweeps.
     #[default]
     SeedOnly,
-    /// Real [`NodeKeyState`]s (ML-DSA-87 + SLH-DSA key generation at every evolution); capability is
+    /// Real [`NodeKeyState`]s (key generation of the configured suite at every evolution; the name
+    /// comes from the default hybrid suite, every [`SignatureSuite`] works); capability is
     /// checked by comparing the adversary's derived public-key fingerprint with the node's. Costs a
     /// hybrid key generation per node per evolution.
     FullHybrid {
-        /// SLH-DSA parameter set for the node keys.
-        params: SlhParams,
+        /// Signature suite of the node keys.
+        suite: SignatureSuite,
         /// At the first epoch with signing capability, actually sign a probe message with `t` stolen
         /// keys and verify each signature under the node's real public key.
         prove_with_signatures: bool,
     },
 }
 
+/// How a malicious refresh dealer deviates (see the module docs, "Active capabilities").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
+pub enum DealerAttack {
+    /// Deal a degree `t - 1` polynomial with a nonzero constant term: every share moves
+    /// consistently and the shared value is no longer the secret. Undetectable by any consistency
+    /// check over the shares (they still lie on one polynomial).
+    ShiftSecret,
+    /// Add an error to one recipient's evaluation: the shares no longer lie on one polynomial. A
+    /// consistency check over more than `t` shares detects it; it cannot say who cheated.
+    Inconsistent,
+}
+
+impl DealerAttack {
+    /// Short label (for tables).
+    pub fn label(self) -> &'static str {
+        match self {
+            DealerAttack::ShiftSecret => "shift-secret",
+            DealerAttack::Inconsistent => "inconsistent",
+        }
+    }
+}
+
+/// What the adversary can do to a node it corrupts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Capabilities {
+    /// Copy the node's current custody share.
+    pub read_shares: bool,
+    /// Copy the node's current seed (and with it its current signing key).
+    pub read_seed: bool,
+    /// Read raw memory: also copy the stale shares the node failed to erase
+    /// ([`SimConfig::retained_stale_epochs`]). Without it the adversary only sees live state.
+    pub memory_snapshot: bool,
+    /// Make the node deal a malicious refresh polynomial at the refresh ending the epoch.
+    pub malicious_dealer: Option<DealerAttack>,
+    /// Crash the node until the end of the epoch (it misses that epoch's refresh).
+    pub crash: bool,
+}
+
+impl Capabilities {
+    /// The passive adversary of the original model: reads shares, seeds and any un-erased stale
+    /// shares; no crashes, honest dealing.
+    pub const PASSIVE: Capabilities = Capabilities {
+        read_shares: true,
+        read_seed: true,
+        memory_snapshot: true,
+        malicious_dealer: None,
+        crash: false,
+    };
+
+    /// No capability at all (build up from here with the field setters).
+    pub const NONE: Capabilities = Capabilities {
+        read_shares: false,
+        read_seed: false,
+        memory_snapshot: false,
+        malicious_dealer: None,
+        crash: false,
+    };
+
+    /// Names accepted by [`Capabilities::from_names`].
+    pub const NAMES: [&'static str; 6] =
+        ["read-shares", "read-seed", "memory-snapshot", "malicious-dealer", "malicious-dealer-inconsistent", "crash"];
+
+    /// Build from capability names: `read-shares`, `read-seed`, `memory-snapshot`,
+    /// `malicious-dealer` ([`DealerAttack::ShiftSecret`]), `malicious-dealer-inconsistent`
+    /// ([`DealerAttack::Inconsistent`]) and `crash`. Unknown or conflicting names are an error.
+    pub fn from_names<S: AsRef<str>>(names: &[S]) -> Result<Self> {
+        let mut c = Capabilities::NONE;
+        for name in names {
+            match name.as_ref() {
+                "read-shares" => c.read_shares = true,
+                "read-seed" => c.read_seed = true,
+                "memory-snapshot" => c.memory_snapshot = true,
+                "crash" => c.crash = true,
+                "malicious-dealer" | "malicious-dealer-inconsistent" => {
+                    let a = if name.as_ref() == "malicious-dealer" {
+                        DealerAttack::ShiftSecret
+                    } else {
+                        DealerAttack::Inconsistent
+                    };
+                    if c.malicious_dealer.is_some_and(|b| b != a) {
+                        return Err(Error::Simulation(
+                            "malicious-dealer and malicious-dealer-inconsistent are mutually exclusive".into(),
+                        ));
+                    }
+                    c.malicious_dealer = Some(a);
+                }
+                other => {
+                    return Err(Error::Simulation(format!(
+                        "unknown adversary capability {other:?} (known: {})",
+                        Capabilities::NAMES.join(", ")
+                    )));
+                }
+            }
+        }
+        Ok(c)
+    }
+
+    /// The capability names this value corresponds to (inverse of [`Capabilities::from_names`]).
+    pub fn names(&self) -> Vec<&'static str> {
+        let mut v = Vec::new();
+        if self.read_shares {
+            v.push("read-shares");
+        }
+        if self.read_seed {
+            v.push("read-seed");
+        }
+        if self.memory_snapshot {
+            v.push("memory-snapshot");
+        }
+        match self.malicious_dealer {
+            Some(DealerAttack::ShiftSecret) => v.push("malicious-dealer"),
+            Some(DealerAttack::Inconsistent) => v.push("malicious-dealer-inconsistent"),
+            None => {}
+        }
+        if self.crash {
+            v.push("crash");
+        }
+        v
+    }
+}
+
+impl Default for Capabilities {
+    fn default() -> Self {
+        Capabilities::PASSIVE
+    }
+}
+
+#[cfg(feature = "serde")]
+fn one() -> u64 {
+    1
+}
+
 /// One simulation run's parameters.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SimConfig {
     /// Number of nodes (`1..=255`).
     pub n: u8,
@@ -271,6 +468,25 @@ pub struct SimConfig {
     pub max_reconstructions: u64,
     /// `Some(seed)`: reproducible run; `None`: rooted in the OS CSPRNG.
     pub rng_seed: Option<u64>,
+    /// The adversary acts in epochs `e` with `e % compromise_every == 0` (at least 1; 1 = every
+    /// epoch). Its speed is `k` nodes per `compromise_every` epochs.
+    #[cfg_attr(feature = "serde", serde(default = "one"))]
+    pub compromise_every: u64,
+    /// Keys evolve at every `rotation_every_refreshes`-th completed refresh: 1 = every refresh (the
+    /// original model), 0 = never (custody refreshes, signing keys static).
+    #[cfg_attr(feature = "serde", serde(default = "one"))]
+    pub rotation_every_refreshes: u64,
+    /// What the adversary can do to the nodes it corrupts.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub capabilities: Capabilities,
+    /// Model qstate's Layer B literally: the custody sharing IS a sharing of every node's current
+    /// signing seed (re-dealt at each rotation), so an adversary holding `t` shares of a share
+    /// epoch whose seeds are still current holds every node's current key (until a fresh-entropy
+    /// rotation; forever with a deterministic ratchet or static keys). `false` (the default) keeps
+    /// the abstract model in which the custody secret is a separate value and signing needs seed
+    /// reads.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub custody_of_seeds: bool,
 }
 
 impl SimConfig {
@@ -290,6 +506,48 @@ impl SimConfig {
             retained_stale_epochs: 0,
             max_reconstructions: DEFAULT_MAX_RECONSTRUCTIONS,
             rng_seed: None,
+            compromise_every: 1,
+            rotation_every_refreshes: 1,
+            capabilities: Capabilities::PASSIVE,
+            custody_of_seeds: false,
+        }
+    }
+
+    /// Custody shares are shares of the signing seeds (see [`SimConfig::custody_of_seeds`]).
+    pub fn with_custody_of_seeds(mut self, on: bool) -> Self {
+        self.custody_of_seeds = on;
+        self
+    }
+
+    /// The adversary acts every `every` epochs (at least 1).
+    pub fn with_compromise_every(mut self, every: u64) -> Self {
+        self.compromise_every = every;
+        self
+    }
+
+    /// Keys evolve at every `every`-th completed refresh (0 = never).
+    pub fn with_rotation_every_refreshes(mut self, every: u64) -> Self {
+        self.rotation_every_refreshes = every;
+        self
+    }
+
+    /// Set the adversary's capabilities.
+    pub fn with_capabilities(mut self, capabilities: Capabilities) -> Self {
+        self.capabilities = capabilities;
+        self
+    }
+
+    /// True if the adversary acts in epoch `e`.
+    pub fn adversary_acts(&self, e: u64) -> bool {
+        self.compromise_every > 0 && e.is_multiple_of(self.compromise_every)
+    }
+
+    /// Key-evolution period in epochs when no refresh is skipped (`None` if keys never evolve).
+    pub fn key_period(&self) -> Option<u64> {
+        if self.refresh_period == 0 || self.rotation_every_refreshes == 0 || self.ratchet == RatchetMode::Off {
+            None
+        } else {
+            self.refresh_period.checked_mul(self.rotation_every_refreshes)
         }
     }
 
@@ -346,7 +604,9 @@ impl SimConfig {
         self.refresh_period == 0
     }
 
-    /// True if shares refresh (and keys evolve) at the end of epoch `e`.
+    /// True if a refresh is scheduled at the end of epoch `e` (it may still be skipped when crashes
+    /// leave fewer than `t` live nodes; keys evolve at every `rotation_every_refreshes`-th completed
+    /// refresh).
     pub fn evolves_after(&self, e: u64) -> bool {
         self.refresh_period > 0 && (e + 1).is_multiple_of(self.refresh_period)
     }
@@ -359,6 +619,20 @@ impl SimConfig {
         }
         if self.epochs == 0 {
             return Err(Error::Simulation("epochs must be at least 1".into()));
+        }
+        if self.compromise_every == 0 {
+            return Err(Error::Simulation("compromise_every must be at least 1".into()));
+        }
+        if let Strategy::Targeted(set) = &self.strategy {
+            let mut seen = [false; 256];
+            for &i in set {
+                if i == 0 || i > self.n {
+                    return Err(Error::Simulation(format!("targeted node {i} outside 1..={}", self.n)));
+                }
+                if core::mem::replace(&mut seen[i as usize], true) {
+                    return Err(Error::Simulation(format!("targeted node {i} listed twice")));
+                }
+            }
         }
         if let Strategy::Fixed(set) = &self.strategy {
             if !set.is_empty() && set.len() != self.k as usize {
@@ -381,9 +655,11 @@ impl SimConfig {
         Ok(())
     }
 
-    /// Compact one-line description (for tables and logs).
+    /// Compact one-line description (for tables and logs). Settings at their original-model
+    /// defaults (adversary every epoch, keys evolving at every refresh, passive capabilities) are
+    /// omitted.
     pub fn label(&self) -> String {
-        format!(
+        let mut s = format!(
             "n={} t={} k={} p={} {} {} E={}",
             self.n,
             self.t,
@@ -392,7 +668,20 @@ impl SimConfig {
             self.strategy.label(),
             self.ratchet.label(),
             self.epochs
-        )
+        );
+        if self.compromise_every != 1 {
+            let _ = write!(s, " every={}", self.compromise_every);
+        }
+        if self.rotation_every_refreshes != 1 {
+            let _ = write!(s, " rot={}", self.rotation_every_refreshes);
+        }
+        if self.capabilities != Capabilities::PASSIVE {
+            let _ = write!(s, " caps={}", self.capabilities.names().join("+"));
+        }
+        if self.custody_of_seeds {
+            s.push_str(" custody=seeds");
+        }
+        s
     }
 }
 
@@ -402,6 +691,7 @@ impl SimConfig {
 
 /// A set of epochs summarized as a count and its longest run of consecutive epochs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Window {
     /// Number of epochs.
     pub epochs: u64,
@@ -426,6 +716,8 @@ impl Window {
 
 /// How the custody secret was first recovered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
 pub enum RecoveryRoute {
     /// `t` shares of one share epoch.
     SameEpoch {
@@ -438,6 +730,7 @@ pub enum RecoveryRoute {
 
 /// What the post-run reconstruction phase tried.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ReconstructionStats {
     /// Same-epoch `t`-subsets available (saturating).
     pub same_epoch_total: u128,
@@ -465,6 +758,7 @@ pub struct ReconstructionStats {
 /// Result of actually signing with stolen keys ([`KeyModel::FullHybrid`] with
 /// `prove_with_signatures`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SignatureProof {
     /// Epoch of the attempt (the first epoch with signing capability).
     pub epoch: u64,
@@ -474,8 +768,33 @@ pub struct SignatureProof {
     pub verified: u8,
 }
 
+/// What malicious refresh dealing did to the custody sharing (capability `malicious_dealer`).
+///
+/// Every share epoch from the first malicious dealing on is classified by the simulator's ground
+/// truth: a consistency check over all `n` current shares (`shamir::reconstruct`, which interpolates
+/// from `t` shares and checks the others against that polynomial) and a comparison of the shared
+/// value with the real secret. A real deployment could run such a check only by pooling more than
+/// `t` shares in one place, which reconstructs the secret there: the check is shown to measure what
+/// it could and could not catch, not as a deployable defence.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct DealerReport {
+    /// Epochs whose closing refresh contained at least one malicious dealing.
+    pub malicious_rounds: Vec<u64>,
+    /// Malicious dealings applied in total.
+    pub malicious_dealings: u64,
+    /// First share epoch whose shares no longer reconstruct the real secret from every `t`-subset.
+    pub corrupted_from_share_epoch: Option<u64>,
+    /// Corrupted share epochs that the consistency check over all `n` shares flagged.
+    pub detected_share_epochs: Vec<u64>,
+    /// Corrupted share epochs that passed the consistency check (all shares on one polynomial whose
+    /// constant term is not the secret): corruption no check over the shares can see.
+    pub undetected_share_epochs: Vec<u64>,
+}
+
 /// Outcome of one run. Contains no secret material.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SimReport {
     /// The configuration that produced this report.
     pub config: SimConfig,
@@ -512,10 +831,23 @@ pub struct SimReport {
     pub final_share_epoch: u64,
     /// Key epoch at the end of the run.
     pub final_key_epoch: u64,
+    /// Epochs in which crashes left fewer than `t` live nodes (the honest side could not sign).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub epochs_without_liveness: Vec<u64>,
+    /// Refresh rounds that ran.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub refreshes_completed: u64,
+    /// Scheduled refresh rounds skipped because fewer than `t` nodes were live.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub refreshes_skipped: u64,
+    /// Malicious-dealing outcome (`Some` iff the adversary has the `malicious_dealer` capability).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub dealer: Option<DealerReport>,
 }
 
 /// An evolving run and its static baseline under the same randomness root.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Comparison {
     /// The configured (evolving) system.
     pub evolving: SimReport,
@@ -580,7 +912,7 @@ impl NodeState {
     fn new(seed: MasterSeed, model: KeyModel) -> Self {
         match model {
             KeyModel::SeedOnly => NodeState::Seed { epoch: 0, seed },
-            KeyModel::FullHybrid { params, .. } => NodeState::Full(NodeKeyState::new(seed, 0, params)),
+            KeyModel::FullHybrid { suite, .. } => NodeState::Full(NodeKeyState::new(seed, 0, suite)),
         }
     }
 
@@ -666,10 +998,17 @@ struct AdversaryView<'a> {
     last_corrupted: &'a [Option<u64>],
 }
 
+/// `(first share epoch, cumulative injected error)` for one recipient.
+type Injection = (u64, Zeroizing<Vec<u8>>);
+
 struct Adversary {
     loot: Loot,
     holdings: Vec<Option<Holding>>,
     last_corrupted: Vec<Option<u64>>,
+    /// Errors this adversary injected as a malicious dealer, per recipient index: `(first share
+    /// epoch, cumulative XOR of every error injected into that recipient's share so far)`, in
+    /// increasing epoch order. Refresh is additive, so the error stays in every later share.
+    injected: HashMap<u8, Vec<Injection>>,
 }
 
 impl Adversary {
@@ -678,23 +1017,65 @@ impl Adversary {
             loot: Loot::default(),
             holdings: (0..n).map(|_| None).collect(),
             last_corrupted: vec![None; n],
+            injected: HashMap::new(),
         }
     }
 
-    /// Copy everything node `idx` holds in epoch `e`.
+    /// Record an error injected into `recipient`'s share of `share_epoch` (and later epochs).
+    fn record_injection(&mut self, recipient: u8, share_epoch: u64, error: &[u8]) {
+        let list = self.injected.entry(recipient).or_default();
+        let mut cum = Zeroizing::new(list.last().map_or_else(|| vec![0u8; error.len()], |(_, c)| c.to_vec()));
+        for (c, x) in cum.iter_mut().zip(error) {
+            *c ^= x;
+        }
+        list.push((share_epoch, cum));
+    }
+
+    /// A captured share with this adversary's own injected errors removed: the share the honest
+    /// sharing would hold, which is what an adversary that remembers its dealings can compute.
+    fn corrected(&self, share: &Share) -> Result<Share> {
+        let fix = self
+            .injected
+            .get(&share.index())
+            .and_then(|list| list.iter().rev().find(|(from, _)| *from <= share.epoch()))
+            .map(|(_, cum)| cum);
+        match fix {
+            None => Ok(share.clone()),
+            Some(cum) => {
+                let mut data = Zeroizing::new(share.expose_data().to_vec());
+                for (d, x) in data.iter_mut().zip(cum.iter()) {
+                    *d ^= x;
+                }
+                Share::new(share.index(), share.threshold(), share.epoch(), data.to_vec())
+            }
+        }
+    }
+
+    /// Copy what node `idx` holds in epoch `e`, as far as the capabilities allow.
     fn capture(
         &mut self,
         idx: u8,
         e: u64,
+        caps: &Capabilities,
         committee: &Committee,
         node: &NodeState,
         stale: &VecDeque<Share>,
     ) -> Result<()> {
         let i = (idx - 1) as usize;
-        let share = committee.share(idx).ok_or(Error::UnknownShareIndex(idx))?;
-        self.loot.add(share.clone(), e);
-        for s in stale {
-            self.loot.add(s.clone(), e);
+        self.last_corrupted[i] = Some(e);
+        if caps.read_shares {
+            let share = committee.share(idx).ok_or(Error::UnknownShareIndex(idx))?;
+            let share = self.corrected(share)?;
+            self.loot.add(share, e);
+        }
+        if caps.memory_snapshot {
+            for s in stale {
+                let s = self.corrected(s)?;
+                self.loot.add(s, e);
+            }
+        }
+        if !caps.read_seed {
+            return Ok(());
         }
         let already_current =
             self.holdings[i].as_ref().is_some_and(|h| h.at == node.epoch() && h.matches == Some(true));
@@ -706,7 +1087,6 @@ impl Adversary {
                 state: None,
             });
         }
-        self.last_corrupted[i] = Some(e);
         Ok(())
     }
 
@@ -731,8 +1111,8 @@ impl Adversary {
         if h.matches.is_none() {
             let m = match (model, node) {
                 (KeyModel::SeedOnly, _) => bool::from(h.seed.ct_eq(node.seed())),
-                (KeyModel::FullHybrid { params, .. }, NodeState::Full(real)) => {
-                    let mine = NodeKeyState::new(MasterSeed::from_slice(h.seed.expose_secret())?, key_epoch, params);
+                (KeyModel::FullHybrid { suite, .. }, NodeState::Full(real)) => {
+                    let mine = NodeKeyState::new(MasterSeed::from_slice(h.seed.expose_secret())?, key_epoch, suite);
                     let m = mine.fingerprint() == real.fingerprint();
                     h.state = Some(mine);
                     m
@@ -812,20 +1192,37 @@ fn run_rooted(cfg: &SimConfig, rr: &RunRng) -> Result<SimReport> {
     let mut stale: Vec<VecDeque<Share>> = (0..n).map(|_| VecDeque::new()).collect();
     let prove = matches!(cfg.key_model, KeyModel::FullHybrid { prove_with_signatures: true, .. });
 
+    let caps = cfg.capabilities;
     let cap = cfg.epochs.min(1 << 20) as usize;
     let mut schedule = Vec::with_capacity(cap);
     let mut keys_held = Vec::with_capacity(cap);
     let mut shares_held = Vec::with_capacity(cap);
     let mut capability = Vec::new();
     let mut proof = None;
+    let mut no_liveness = Vec::new();
+    let (mut refreshes_completed, mut refreshes_skipped) = (0u64, 0u64);
+    let mut dealer = caps.malicious_dealer.map(|_| DealerReport::default());
+    // custody_of_seeds: key epoch of the seeds behind each share epoch, and the key epoch whose
+    // seeds the adversary rebuilt from custody shares.
+    let mut share_key_epoch: VecDeque<(u64, u64)> = VecDeque::new();
+    let mut custody_keys: Option<u64> = None;
 
     for e in 0..cfg.epochs {
         let share_epoch = committee.epoch();
-        let view = AdversaryView { loot: &adv.loot, share_epoch, last_corrupted: &adv.last_corrupted };
-        let targets = cfg.strategy.pick(e, cfg.n, cfg.k, &mut adv_rng, &view);
+        let targets = if cfg.adversary_acts(e) {
+            let view = AdversaryView { loot: &adv.loot, share_epoch, last_corrupted: &adv.last_corrupted };
+            cfg.strategy.pick(e, cfg, &mut adv_rng, &view)
+        } else {
+            Vec::new()
+        };
         for &idx in &targets {
             let i = (idx - 1) as usize;
-            adv.capture(idx, e, &committee, &nodes[i], &stale[i])?;
+            adv.capture(idx, e, &caps, &committee, &nodes[i], &stale[i])?;
+        }
+        // Crashed nodes stay down until the end of the epoch, through its refresh boundary.
+        let live = n - if caps.crash { targets.len() } else { 0 };
+        if live < t {
+            no_liveness.push(e);
         }
 
         let mut held = Vec::new();
@@ -836,15 +1233,37 @@ fn run_rooted(cfg: &SimConfig, rr: &RunRng) -> Result<SimReport> {
         }
         keys_held.push(held.len() as u8);
         shares_held.push(adv.loot.count(share_epoch));
-        if held.len() >= t {
+        let via_custody = cfg.custody_of_seeds && {
+            let key_epoch = nodes[0].epoch();
+            if share_key_epoch.back().is_none_or(|&(s, _)| s != share_epoch) {
+                share_key_epoch.push_back((share_epoch, key_epoch));
+            }
+            // Only the current and the readable stale share epochs can still gain shares; older
+            // ones were checked while they could.
+            while share_key_epoch.len() as u64 > cfg.retained_stale_epochs + 1 {
+                share_key_epoch.pop_front();
+            }
+            if share_key_epoch.iter().any(|&(s, k)| k == key_epoch && adv.loot.count(s) as usize >= t) {
+                custody_keys = Some(key_epoch);
+            }
+            match custody_keys {
+                Some(k) if k == key_epoch => true,
+                // A stolen seed is followed forward without fresh entropy; static keys never change.
+                Some(_) => cfg.ratchet != RatchetMode::FreshEntropy,
+                None => false,
+            }
+        };
+        if held.len() >= t || via_custody {
             capability.push(e);
-            if prove && proof.is_none() {
+            // The signature proof signs with directly read keys only.
+            if prove && proof.is_none() && held.len() >= t {
                 proof = Some(prove_capability(&adv, &nodes, &held[..t], e)?);
             }
         }
-        schedule.push(targets);
-
-        if cfg.evolves_after(e) && e + 1 < cfg.epochs {
+        if cfg.evolves_after(e) && e + 1 < cfg.epochs && live < t {
+            // Not enough live nodes to run the refresh (or to sign a key-set rotation).
+            refreshes_skipped += 1;
+        } else if cfg.evolves_after(e) && e + 1 < cfg.epochs {
             if cfg.retained_stale_epochs > 0 {
                 for (q, s) in stale.iter_mut().zip(committee.shares()) {
                     q.push_back(s.clone());
@@ -853,8 +1272,27 @@ fn run_rooted(cfg: &SimConfig, rr: &RunRng) -> Result<SimReport> {
                     }
                 }
             }
-            committee.refresh_round_with(|dealer, ep| rr.stream("refresh", dealer as u64, ep))?;
-            if cfg.ratchet != RatchetMode::Off {
+            // A crashed node deals nothing, so a crashing adversary cannot also deal maliciously.
+            let malicious: Vec<(u8, DealerAttack)> = match caps.malicious_dealer {
+                Some(a) if !caps.crash => targets.iter().map(|&d| (d, a)).collect(),
+                _ => Vec::new(),
+            };
+            if malicious.is_empty() {
+                committee.refresh_round_with(|dealer, ep| rr.stream("refresh", dealer as u64, ep))?;
+            } else {
+                committee = malicious_refresh(&committee, rr, &malicious, &mut adv)?;
+            }
+            if let Some(d) = dealer.as_mut() {
+                if !malicious.is_empty() {
+                    d.malicious_rounds.push(e);
+                    d.malicious_dealings += malicious.len() as u64;
+                }
+                classify_sharing(&committee, secret.expose_secret(), d)?;
+            }
+            refreshes_completed += 1;
+            let rotate =
+                cfg.rotation_every_refreshes > 0 && refreshes_completed.is_multiple_of(cfg.rotation_every_refreshes);
+            if rotate && cfg.ratchet != RatchetMode::Off {
                 let key_epoch = nodes[0].epoch();
                 let fresh_mode = cfg.ratchet == RatchetMode::FreshEntropy;
                 nodes = core::mem::take(&mut nodes)
@@ -873,6 +1311,7 @@ fn run_rooted(cfg: &SimConfig, rr: &RunRng) -> Result<SimReport> {
                     .collect::<Result<_>>()?;
             }
         }
+        schedule.push(targets);
     }
 
     let outcome = attack(&adv.loot, secret.expose_secret(), t, cfg.max_reconstructions, &mut adv_rng)?;
@@ -895,7 +1334,96 @@ fn run_rooted(cfg: &SimConfig, rr: &RunRng) -> Result<SimReport> {
         signature_proof: proof,
         final_share_epoch: committee.epoch(),
         final_key_epoch: nodes[0].epoch(),
+        epochs_without_liveness: no_liveness,
+        refreshes_completed,
+        refreshes_skipped,
+        dealer,
     })
+}
+
+/// One refresh round in which the dealers listed in `malicious` deviate. Honest dealers draw from
+/// exactly the streams [`Committee::refresh_round_with`] would give them; the new commitment salts
+/// come from their own stream. The errors injected are recorded in the adversary's memory.
+fn malicious_refresh(
+    committee: &Committee,
+    rr: &RunRng,
+    malicious: &[(u8, DealerAttack)],
+    adv: &mut Adversary,
+) -> Result<Committee> {
+    let params = committee.params();
+    let ep = committee.epoch();
+    let next = ep.checked_add(1).ok_or(Error::EpochOverflow)?;
+    let len = committee.shares()[0].len();
+    let n = params.n as usize;
+    let mut inbox: Vec<Vec<ZeroShare>> = (0..n).map(|_| Vec::with_capacity(n)).collect();
+    let mut errors: Vec<Option<Zeroizing<Vec<u8>>>> = (0..n).map(|_| None).collect();
+    for dealer in 1..=params.n {
+        let dealing = ZeroPolyDealing::new(dealer, ep, &params, len, &mut rr.stream("refresh", dealer as u64, ep))?;
+        let Some(&(_, attack)) = malicious.iter().find(|(d, _)| *d == dealer) else {
+            for (j, z) in dealing.into_shares().into_iter().enumerate() {
+                inbox[j].push(z);
+            }
+            continue;
+        };
+        let mut delta = Zeroizing::new(vec![0u8; len]);
+        rr.stream("malicious-delta", dealer as u64, ep).fill_bytes(delta.as_mut_slice());
+        delta[0] |= 1; // never the zero error
+        let victim = (1..=params.n).find(|&j| j != dealer).unwrap_or(dealer);
+        for (j, z) in dealing.into_shares().into_iter().enumerate() {
+            let recipient = j as u8 + 1;
+            let hit = match attack {
+                DealerAttack::ShiftSecret => true,
+                DealerAttack::Inconsistent => recipient == victim,
+            };
+            if !hit {
+                inbox[j].push(z);
+                continue;
+            }
+            let mut data = z.expose_data().to_vec();
+            for (b, d) in data.iter_mut().zip(delta.iter()) {
+                *b ^= d;
+            }
+            inbox[j].push(ZeroShare::new(dealer, recipient, ep, data)?);
+            let acc = errors[j].get_or_insert_with(|| Zeroizing::new(vec![0u8; len]));
+            for (a, d) in acc.iter_mut().zip(delta.iter()) {
+                *a ^= d;
+            }
+        }
+    }
+    let mut shares: Vec<Share> = committee.shares().to_vec();
+    for (s, rx) in shares.iter_mut().zip(&inbox) {
+        proactive::refresh_share_in_place(s, rx)?;
+    }
+    for (j, err) in errors.iter().enumerate() {
+        if let Some(err) = err {
+            adv.record_injection(j as u8 + 1, next, err);
+        }
+    }
+    Committee::from_shares_with_rng(shares, &mut rr.stream("refresh-salts", 0, ep))
+}
+
+/// Classify the committee's current sharing for the dealer report (simulator ground truth).
+fn classify_sharing(committee: &Committee, secret: &[u8], d: &mut DealerReport) -> Result<()> {
+    if d.malicious_dealings == 0 {
+        return Ok(());
+    }
+    let ep = committee.epoch();
+    // `reconstruct` interpolates from the first t shares and checks every further share against
+    // that polynomial: with n > t it is a consistency check; with n == t it checks nothing.
+    match shamir::reconstruct(committee.shares()) {
+        Ok(v) => {
+            if !bool::from(v.as_slice().ct_eq(secret)) {
+                d.undetected_share_epochs.push(ep);
+                d.corrupted_from_share_epoch.get_or_insert(ep);
+            }
+        }
+        Err(Error::InconsistentShares) => {
+            d.detected_share_epochs.push(ep);
+            d.corrupted_from_share_epoch.get_or_insert(ep);
+        }
+        Err(other) => return Err(other),
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1080,7 +1608,8 @@ fn dfs_mixes(
 
 fn attack(loot: &Loot, secret: &[u8], t: usize, budget: u64, rng: &mut ChaCha20Rng) -> Result<AttackOutcome> {
     let items = loot.items.as_slice();
-    let mut stats = ReconstructionStats { same_epoch_exhaustive: true, cross_epoch_exhaustive: true, ..Default::default() };
+    let mut stats =
+        ReconstructionStats { same_epoch_exhaustive: true, cross_epoch_exhaustive: true, ..Default::default() };
     let mut earliest: Option<(u64, RecoveryRoute)> = None;
     let mut consider = |avail: Option<u64>, route: RecoveryRoute| {
         if let Some(a) = avail
@@ -1219,6 +1748,7 @@ fn sample_mixes(items: &[LootItem], t: usize, target: u64, rng: &mut ChaCha20Rng
 
 /// A grid of configurations, each run `runs_per_cell` times together with its static baseline.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SweepSpec {
     /// Node counts.
     pub ns: Vec<u8>,
@@ -1267,6 +1797,10 @@ impl SweepSpec {
                                 retained_stale_epochs: self.retained_stale_epochs,
                                 max_reconstructions: self.max_reconstructions,
                                 rng_seed: self.base_seed,
+                                compromise_every: 1,
+                                rotation_every_refreshes: 1,
+                                capabilities: Capabilities::PASSIVE,
+                                custody_of_seeds: false,
                             };
                             if cfg.validate().is_ok() {
                                 out.push(cfg);
@@ -1282,6 +1816,7 @@ impl SweepSpec {
 
 /// Aggregate over the runs of one sweep cell.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Aggregate {
     /// Runs aggregated.
     pub runs: u64,
@@ -1348,6 +1883,7 @@ impl Aggregate {
 
 /// One cell of a sweep.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SweepRow {
     /// The cell's configuration (`rng_seed` is the sweep's base seed).
     pub config: SimConfig,
@@ -1398,13 +1934,26 @@ pub fn format_table(rows: &[SweepRow]) -> String {
     let _ = writeln!(
         s,
         "{:>3} {:>3} {:>3} {:>3} {:<12} | {:>7} {:>6} {:>5} {:>6} {:>4} | {:>7} {:>6} {:>5} {:>6} {:>4} | {:>10} {:>4} {:>7}",
-        "n", "t", "k", "p", "strategy", "rec", "rec@", "sign", "win", "run", "rec", "rec@", "sign", "win", "run", "mixes", "hits", "exh"
+        "n",
+        "t",
+        "k",
+        "p",
+        "strategy",
+        "rec",
+        "rec@",
+        "sign",
+        "win",
+        "run",
+        "rec",
+        "rec@",
+        "sign",
+        "win",
+        "run",
+        "mixes",
+        "hits",
+        "exh"
     );
-    let _ = writeln!(
-        s,
-        "{:<29}| {:<33}| {:<33}| cross-epoch",
-        "", "EVOLVING (refresh + ratchet)", "STATIC BASELINE"
-    );
+    let _ = writeln!(s, "{:<29}| {:<33}| {:<33}| cross-epoch", "", "EVOLVING (refresh + ratchet)", "STATIC BASELINE");
     let side = |a: &Aggregate| {
         format!(
             "{:>7} {:>6} {:>5} {:>6.1} {:>4}",
@@ -1441,6 +1990,217 @@ pub fn format_table(rows: &[SweepRow]) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Refresh-interval sweep (compromise windows in time units)
+// ---------------------------------------------------------------------------------------------
+
+/// Upper bound on epochs per run in an [`IntervalSweepSpec`] (guards against a tiny tick).
+pub const MAX_INTERVAL_SWEEP_EPOCHS: u64 = 1_000_000;
+
+/// Refresh intervals compared against one attacker of fixed speed, with compromise windows
+/// converted to time.
+///
+/// Time is cut into simulator epochs of `tick_ms`. The adversary acts once every
+/// `compromise_period_ms` (corrupting `base.k` nodes each time) whatever the refresh interval, so a
+/// faster refresh faces the same attacker. A refresh interval `r` becomes `refresh_period = r /
+/// tick_ms` epochs (`r = 0`: never refresh, static keys); keys evolve at every
+/// `base.rotation_every_refreshes`-th completed refresh. The compromise period and every nonzero
+/// interval must be positive multiples of `tick_ms`; [`IntervalSweepSpec::common_tick_ms`] gives the
+/// largest tick that works.
+///
+/// Conversions (`tick = tick_ms`): a signing-capable epoch is `tick` of signing capability (the
+/// capture happens at the start of the epoch and lasts until the refresh at its end); a recovery
+/// dated epoch `e` happened `e * tick` after the start (the start of the epoch in which the last
+/// needed share was captured).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct IntervalSweepSpec {
+    /// Template run: `n`, `t`, `k`, strategy, ratchet, key model, capabilities,
+    /// `rotation_every_refreshes`, `retained_stale_epochs`, `max_reconstructions`. Its `epochs`,
+    /// `refresh_period`, `compromise_every` and `rng_seed` are set per row.
+    pub base: SimConfig,
+    /// Duration of one simulator epoch in milliseconds.
+    pub tick_ms: u64,
+    /// The adversary acts once per this many milliseconds.
+    pub compromise_period_ms: u64,
+    /// Refresh intervals to compare, in milliseconds (0 = never refresh).
+    pub refresh_intervals_ms: Vec<u64>,
+    /// Simulated time per run, in milliseconds.
+    pub duration_ms: u64,
+    /// Runs per interval; run `r` uses seed `base_seed + r` for every interval.
+    pub runs: u64,
+    /// `Some(b)`: reproducible; `None`: OS randomness.
+    pub base_seed: Option<u64>,
+}
+
+impl IntervalSweepSpec {
+    /// Greatest common divisor of the compromise period and every nonzero refresh interval (0 if
+    /// all of them are 0).
+    pub fn common_tick_ms(compromise_period_ms: u64, refresh_intervals_ms: &[u64]) -> u64 {
+        fn gcd(a: u64, b: u64) -> u64 {
+            if b == 0 { a } else { gcd(b, a % b) }
+        }
+        refresh_intervals_ms.iter().fold(compromise_period_ms, |g, &r| gcd(g, r))
+    }
+
+    /// Epochs per run.
+    pub fn epochs(&self) -> u64 {
+        self.duration_ms.checked_div(self.tick_ms).unwrap_or(0)
+    }
+
+    /// Check the spec (and every row configuration).
+    pub fn validate(&self) -> Result<()> {
+        let bad = |m: String| Err(Error::Simulation(m));
+        if self.tick_ms == 0 {
+            return bad("tick_ms must be at least 1".into());
+        }
+        if self.compromise_period_ms == 0 || !self.compromise_period_ms.is_multiple_of(self.tick_ms) {
+            return bad(format!(
+                "compromise period {} ms must be a positive multiple of the tick ({} ms)",
+                self.compromise_period_ms, self.tick_ms
+            ));
+        }
+        if self.refresh_intervals_ms.is_empty() {
+            return bad("at least one refresh interval is needed".into());
+        }
+        for &r in &self.refresh_intervals_ms {
+            if !r.is_multiple_of(self.tick_ms) {
+                return bad(format!("refresh interval {r} ms is not a multiple of the tick ({} ms)", self.tick_ms));
+            }
+        }
+        let epochs = self.epochs();
+        if epochs == 0 {
+            return bad(format!("duration {} ms is shorter than one tick ({} ms)", self.duration_ms, self.tick_ms));
+        }
+        if epochs > MAX_INTERVAL_SWEEP_EPOCHS {
+            return bad(format!(
+                "duration / tick = {epochs} epochs exceeds {MAX_INTERVAL_SWEEP_EPOCHS}; use a coarser tick or shorter duration"
+            ));
+        }
+        if self.runs == 0 {
+            return bad("runs must be at least 1".into());
+        }
+        for &r in &self.refresh_intervals_ms {
+            self.row_config(r).validate()?;
+        }
+        Ok(())
+    }
+
+    /// The simulator configuration of the row for refresh interval `interval_ms` (seed = base seed).
+    pub fn row_config(&self, interval_ms: u64) -> SimConfig {
+        let tick = self.tick_ms.max(1);
+        let refresh_period = interval_ms / tick;
+        SimConfig {
+            epochs: self.epochs(),
+            refresh_period,
+            ratchet: if refresh_period == 0 { RatchetMode::Off } else { self.base.ratchet },
+            compromise_every: self.compromise_period_ms / tick,
+            rng_seed: self.base_seed,
+            ..self.base.clone()
+        }
+    }
+}
+
+/// One run of an interval sweep row (no secret material).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct IntervalRun {
+    /// Seed of this run (`None`: OS randomness).
+    pub seed: Option<u64>,
+    /// Epoch of custody-secret recovery, if any.
+    pub recovered_at_epoch: Option<u64>,
+    /// Signing-capable epochs.
+    pub signing_epochs: u64,
+    /// Longest consecutive signing-capable stretch, in epochs.
+    pub longest_signing_run: u64,
+    /// Refresh rounds completed.
+    pub refreshes_completed: u64,
+    /// Refresh rounds skipped (crashes).
+    pub refreshes_skipped: u64,
+    /// Key evolutions performed.
+    pub key_evolutions: u64,
+}
+
+/// One refresh interval of an [`IntervalSweepSpec`], aggregated, with times in milliseconds.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct IntervalRow {
+    /// The refresh interval (0 = never).
+    pub refresh_interval_ms: u64,
+    /// Simulator configuration of the row (`rng_seed` = the sweep's base seed).
+    pub config: SimConfig,
+    /// Epoch length in milliseconds.
+    pub tick_ms: u64,
+    /// Aggregate over the runs (epoch units).
+    pub aggregate: Aggregate,
+    /// Per-run outcomes.
+    pub runs: Vec<IntervalRun>,
+    /// Mean signing-capable time per run.
+    pub mean_signing_window_ms: f64,
+    /// Mean, over runs, of the longest continuous signing-capable stretch.
+    pub mean_longest_window_ms: f64,
+    /// Longest continuous signing-capable stretch in any run.
+    pub max_longest_window_ms: u64,
+    /// Mean fraction of simulated time with signing capability.
+    pub signing_time_fraction: f64,
+    /// Mean time from the start to custody-secret recovery, over the runs that recovered.
+    pub mean_recovery_time_ms: Option<f64>,
+    /// Completed refresh rounds per simulated hour (mean over runs).
+    pub refreshes_per_hour: f64,
+    /// Key evolutions per simulated hour (mean over runs).
+    pub key_evolutions_per_hour: f64,
+}
+
+/// Run every row of `spec`. Runs of a row execute in parallel on the current rayon pool.
+pub fn interval_sweep(spec: &IntervalSweepSpec) -> Result<Vec<IntervalRow>> {
+    spec.validate()?;
+    let tick = spec.tick_ms;
+    let epochs = spec.epochs();
+    let hours = (epochs * tick) as f64 / 3_600_000.0;
+    let mut rows = Vec::with_capacity(spec.refresh_intervals_ms.len());
+    for &interval in &spec.refresh_intervals_ms {
+        let cell = spec.row_config(interval);
+        let reports: Vec<SimReport> = (0..spec.runs)
+            .into_par_iter()
+            .map(|r| {
+                let mut c = cell.clone();
+                c.rng_seed = spec.base_seed.map(|b| b.wrapping_add(r));
+                run(&c)
+            })
+            .collect::<Result<_>>()?;
+        let aggregate = Aggregate::from_reports(&reports);
+        let runs: Vec<IntervalRun> = reports
+            .iter()
+            .map(|r| IntervalRun {
+                seed: r.config.rng_seed,
+                recovered_at_epoch: r.recovered_at_epoch,
+                signing_epochs: r.usable_compromise_window.epochs,
+                longest_signing_run: r.usable_compromise_window.longest_run,
+                refreshes_completed: r.refreshes_completed,
+                refreshes_skipped: r.refreshes_skipped,
+                key_evolutions: r.final_key_epoch,
+            })
+            .collect();
+        let n_runs = runs.len().max(1) as f64;
+        let mean = |f: &dyn Fn(&IntervalRun) -> u64| runs.iter().map(|r| f(r) as f64).sum::<f64>() / n_runs;
+        rows.push(IntervalRow {
+            refresh_interval_ms: interval,
+            tick_ms: tick,
+            mean_signing_window_ms: aggregate.mean_window * tick as f64,
+            mean_longest_window_ms: aggregate.mean_longest_run * tick as f64,
+            max_longest_window_ms: aggregate.max_longest_run * tick,
+            signing_time_fraction: aggregate.mean_window / epochs as f64,
+            mean_recovery_time_ms: aggregate.mean_recovered_at.map(|e| e * tick as f64),
+            refreshes_per_hour: mean(&|r| r.refreshes_completed) / hours,
+            key_evolutions_per_hour: mean(&|r| r.key_evolutions) / hours,
+            config: cell,
+            aggregate,
+            runs,
+        });
+    }
+    Ok(rows)
+}
+
+// ---------------------------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------------------------
 
@@ -1451,12 +2211,13 @@ mod tests {
     use super::Strategy;
     use proptest::prelude::*;
 
-    const ALL_STRATEGIES: [Strategy; 5] = [
+    const ALL_STRATEGIES: [Strategy; 6] = [
         Strategy::Random,
         Strategy::Fixed(Vec::new()),
         Strategy::SlidingWindow { stride: 1 },
         Strategy::SlidingWindow { stride: 0 },
         Strategy::AdaptiveGreedy,
+        Strategy::Targeted(Vec::new()),
     ];
 
     /// First epoch at which the schedule has touched at least `t` distinct nodes.
@@ -1583,7 +2344,7 @@ mod tests {
             }
         }
         let reports = par_runs(cfgs);
-        assert_eq!(reports.len(), 6 * 5 * 24);
+        assert_eq!(reports.len(), 6 * ALL_STRATEGIES.len() * 24);
         let mut mixes = 0u64;
         for r in &reports {
             let c = &r.config;
@@ -1612,7 +2373,10 @@ mod tests {
     fn exhaustive_cross_epoch_mixes_never_hit() {
         for s in [Strategy::AdaptiveGreedy, Strategy::Random, Strategy::SlidingWindow { stride: 1 }] {
             for seed in 0..4 {
-                let cfg = SimConfig::new(5, 3, 2, 16).with_strategy(s.clone()).with_seed(seed).with_max_reconstructions(1_000_000);
+                let cfg = SimConfig::new(5, 3, 2, 16)
+                    .with_strategy(s.clone())
+                    .with_seed(seed)
+                    .with_max_reconstructions(1_000_000);
                 let r = run(&cfg).unwrap();
                 let st = r.reconstruction;
                 assert!(st.cross_epoch_exhaustive);
@@ -1630,7 +2394,12 @@ mod tests {
     fn static_baseline_recovers_once_t_distinct_nodes_seen() {
         let mut cfgs = Vec::new();
         for &(n, t, k) in &[(5u8, 3u8, 2u8), (7, 4, 3), (4, 2, 1), (9, 5, 2), (10, 7, 1)] {
-            for s in [Strategy::Random, Strategy::SlidingWindow { stride: 1 }, Strategy::SlidingWindow { stride: 0 }, Strategy::AdaptiveGreedy] {
+            for s in [
+                Strategy::Random,
+                Strategy::SlidingWindow { stride: 1 },
+                Strategy::SlidingWindow { stride: 0 },
+                Strategy::AdaptiveGreedy,
+            ] {
                 for seed in 0..16u64 {
                     cfgs.push(SimConfig::new(n, t, k, 30).with_strategy(s.clone()).with_seed(seed).static_baseline());
                 }
@@ -1702,7 +2471,12 @@ mod tests {
         for &(n, t, k) in &[(5u8, 3u8, 2u8), (7, 4, 1), (9, 5, 2), (6, 6, 2)] {
             for p in 1..=6u64 {
                 for seed in 0..4u64 {
-                    cfgs.push(SimConfig::new(n, t, k, 36).with_strategy(Strategy::AdaptiveGreedy).with_refresh_period(p).with_seed(seed));
+                    cfgs.push(
+                        SimConfig::new(n, t, k, 36)
+                            .with_strategy(Strategy::AdaptiveGreedy)
+                            .with_refresh_period(p)
+                            .with_seed(seed),
+                    );
                 }
             }
         }
@@ -1729,7 +2503,12 @@ mod tests {
         for &(n, t, k) in &[(5u8, 3u8, 2u8), (7, 4, 1), (6, 3, 1)] {
             for s in [Strategy::Random, Strategy::AdaptiveGreedy, Strategy::SlidingWindow { stride: 0 }] {
                 for seed in 0..8u64 {
-                    cfgs.push(SimConfig::new(n, t, k, 25).with_strategy(s.clone()).with_ratchet(RatchetMode::Deterministic).with_seed(seed));
+                    cfgs.push(
+                        SimConfig::new(n, t, k, 25)
+                            .with_strategy(s.clone())
+                            .with_ratchet(RatchetMode::Deterministic)
+                            .with_seed(seed),
+                    );
                 }
             }
         }
@@ -1749,7 +2528,10 @@ mod tests {
     /// static and fall like the baseline.
     #[test]
     fn refresh_without_key_evolution_protects_only_custody() {
-        let cfg = SimConfig::new(5, 3, 2, 20).with_strategy(Strategy::AdaptiveGreedy).with_ratchet(RatchetMode::Off).with_seed(4);
+        let cfg = SimConfig::new(5, 3, 2, 20)
+            .with_strategy(Strategy::AdaptiveGreedy)
+            .with_ratchet(RatchetMode::Off)
+            .with_seed(4);
         let r = run(&cfg).unwrap();
         assert!(!r.secret_recovered);
         assert_eq!(r.first_signing_epoch, Some(1));
@@ -1810,7 +2592,7 @@ mod tests {
             let seed_cfg = SimConfig::new(4, 2, 1, 5).with_ratchet(ratchet).with_seed(11);
             let full_cfg = seed_cfg
                 .clone()
-                .with_key_model(KeyModel::FullHybrid { params: SlhParams::Shake256f, prove_with_signatures: false });
+                .with_key_model(KeyModel::FullHybrid { suite: SignatureSuite::DEFAULT, prove_with_signatures: false });
             let a = run(&seed_cfg).unwrap();
             let b = run(&full_cfg).unwrap();
             assert_eq!(a.schedule, b.schedule);
@@ -1822,22 +2604,30 @@ mod tests {
     }
 
     /// A claimed signing capability is real: the adversary signs with t stolen keys and every
-    /// signature verifies under the victim nodes' real public keys.
+    /// signature verifies under the victim nodes' real public keys, for hybrid and single-algorithm
+    /// suites alike.
     #[test]
     fn stolen_keys_produce_valid_signatures() {
-        let cfg = SimConfig::new(3, 2, 2, 1)
-            .with_key_model(KeyModel::FullHybrid { params: SlhParams::Shake256f, prove_with_signatures: true })
-            .with_seed(1);
-        let r = run(&cfg).unwrap();
-        assert_eq!(r.first_signing_epoch, Some(0));
-        assert_eq!(r.signature_proof, Some(SignatureProof { epoch: 0, attempted: 2, verified: 2 }));
+        use crate::suite::{MlDsaLevel, SlhDsaParams};
+        for suite in [
+            SignatureSuite::DEFAULT,
+            SignatureSuite::MlDsaOnly(MlDsaLevel::MlDsa44),
+            SignatureSuite::SlhDsaOnly(SlhDsaParams::Sha2_128f),
+        ] {
+            let cfg = SimConfig::new(3, 2, 2, 1)
+                .with_key_model(KeyModel::FullHybrid { suite, prove_with_signatures: true })
+                .with_seed(1);
+            let r = run(&cfg).unwrap();
+            assert_eq!(r.first_signing_epoch, Some(0));
+            assert_eq!(r.signature_proof, Some(SignatureProof { epoch: 0, attempted: 2, verified: 2 }), "{suite}");
+        }
     }
 
     /// The adversary's forward derivation (empty entropy) yields a working key after a deterministic
     /// step and a useless one after a fresh-entropy step.
     #[test]
     fn forward_derivation_matches_real_ratchet() {
-        let p = SlhParams::Shake256f;
+        let p = SignatureSuite::DEFAULT;
         let msg = b"transfer 1 coin";
         let mut rng = ChaCha20Rng::from_seed([3; 32]);
 
@@ -1880,7 +2670,8 @@ mod tests {
 
     #[test]
     fn sampled_mixes_when_over_budget() {
-        let cfg = SimConfig::new(8, 4, 3, 40).with_strategy(Strategy::Random).with_seed(2).with_max_reconstructions(500);
+        let cfg =
+            SimConfig::new(8, 4, 3, 40).with_strategy(Strategy::Random).with_seed(2).with_max_reconstructions(500);
         let r = run(&cfg).unwrap();
         let st = r.reconstruction;
         assert!(!st.cross_epoch_exhaustive);
@@ -1995,6 +2786,265 @@ mod tests {
         assert!(sweep(&SweepSpec { runs_per_cell: 0, ..spec }).is_err());
     }
 
+    #[test]
+    fn capability_names_round_trip() {
+        for names in [
+            vec!["read-shares", "read-seed"],
+            vec!["read-shares", "read-seed", "memory-snapshot", "malicious-dealer", "crash"],
+            vec!["malicious-dealer-inconsistent"],
+            vec![],
+        ] {
+            let c = Capabilities::from_names(&names).unwrap();
+            assert_eq!(c.names(), names);
+        }
+        assert_eq!(Capabilities::from_names(&Capabilities::PASSIVE.names()).unwrap(), Capabilities::PASSIVE);
+        assert!(Capabilities::from_names(&["read-everything"]).is_err());
+        assert!(Capabilities::from_names(&["malicious-dealer", "malicious-dealer-inconsistent"]).is_err());
+    }
+
+    #[test]
+    fn targeted_strategy_stays_on_its_list() {
+        let cfg = SimConfig::new(7, 3, 2, 12).with_strategy(Strategy::Targeted(vec![2, 4, 6])).with_seed(5);
+        let cmp = run_with_baseline(&cfg).unwrap();
+        for r in [&cmp.evolving, &cmp.baseline] {
+            assert!(r.schedule.iter().all(|s| s.len() == 2 && s.iter().all(|i| [2, 4, 6].contains(i))));
+        }
+        // k < t per share epoch with refresh every epoch: nothing; static: all three targets by epoch 1.
+        assert!(!cmp.evolving.secret_recovered && cmp.evolving.epochs_with_signing_capability.is_empty());
+        assert_eq!(cmp.baseline.recovered_at_epoch, Some(1));
+        assert_eq!(cmp.baseline.first_signing_epoch, Some(1));
+        // An empty list targets the t nodes 1..=t; a list shorter than k corrupts the whole list.
+        let r = run(&SimConfig::new(6, 3, 2, 6).with_strategy(Strategy::Targeted(Vec::new())).with_seed(1)).unwrap();
+        assert!(r.schedule.iter().flatten().all(|&i| i <= 3));
+        let r = run(&SimConfig::new(6, 3, 4, 3).with_strategy(Strategy::Targeted(vec![5, 6])).with_seed(1)).unwrap();
+        assert!(r.schedule.iter().all(|s| s == &vec![5, 6]));
+        assert_eq!(Strategy::Targeted(vec![5, 6]).reach(6, 3, 4), 2);
+        assert_eq!(Strategy::Fixed(Vec::new()).reach(6, 3, 4), 4);
+        assert_eq!(Strategy::Random.reach(6, 3, 4), 6);
+        for bad in [vec![0], vec![7], vec![1, 1]] {
+            assert!(SimConfig::new(6, 3, 2, 3).with_strategy(Strategy::Targeted(bad)).validate().is_err());
+        }
+    }
+
+    #[test]
+    fn compromise_frequency_slows_the_adversary() {
+        let cfg =
+            SimConfig::new(5, 3, 1, 12).with_strategy(Strategy::AdaptiveGreedy).with_compromise_every(3).with_seed(2);
+        let base = run(&cfg.static_baseline()).unwrap();
+        for (e, s) in base.schedule.iter().enumerate() {
+            assert_eq!(s.len(), if e % 3 == 0 { 1 } else { 0 }, "epoch {e}");
+        }
+        // Third corruption happens at epoch 6.
+        assert_eq!(base.recovered_at_epoch, Some(6));
+        assert_eq!(base.first_signing_epoch, Some(6));
+        // Refreshing every epoch: one share per share epoch at most.
+        let evolving = run(&cfg).unwrap();
+        assert!(!evolving.secret_recovered && evolving.epochs_with_signing_capability.is_empty());
+        assert!(SimConfig::new(5, 3, 1, 12).with_compromise_every(0).validate().is_err());
+    }
+
+    /// DESIGN.md Finding 1 in the simulator: custody shares refresh every epoch, keys rotate every
+    /// 4th refresh. One corruption per epoch never yields the custody secret, but collects t = 3 keys
+    /// of one key epoch in its third epoch, so the adversary can sign in the last two epochs of
+    /// every key epoch.
+    #[test]
+    fn rotation_period_sets_the_signing_window() {
+        let cfg = SimConfig::new(5, 3, 1, 20).with_strategy(Strategy::AdaptiveGreedy).with_seed(8);
+        let every = run(&cfg).unwrap();
+        assert!(every.epochs_with_signing_capability.is_empty());
+        assert_eq!(every.final_key_epoch, 19);
+        let r = run(&cfg.clone().with_rotation_every_refreshes(4)).unwrap();
+        assert!(!r.secret_recovered);
+        assert_eq!(r.epochs_with_signing_capability, vec![2, 3, 6, 7, 10, 11, 14, 15, 18, 19]);
+        assert_eq!(r.usable_compromise_window, Window { epochs: 10, longest_run: 2 });
+        assert_eq!(r.final_share_epoch, 19);
+        assert_eq!(r.final_key_epoch, 4); // rotations after refreshes 4, 8, 12, 16
+        assert_eq!(r.refreshes_completed, 19);
+        assert_eq!(cfg.clone().with_rotation_every_refreshes(4).key_period(), Some(4));
+        // Never rotating: static keys, capability from epoch 2 on.
+        let r = run(&cfg.clone().with_rotation_every_refreshes(0)).unwrap();
+        assert_eq!(r.first_signing_epoch, Some(2));
+        assert_eq!(r.usable_compromise_window.epochs, 18);
+        assert_eq!(r.final_key_epoch, 0);
+        assert!(!r.secret_recovered);
+    }
+
+    #[test]
+    fn capabilities_limit_what_is_stolen() {
+        let base = SimConfig::new(5, 3, 2, 10).with_strategy(Strategy::AdaptiveGreedy).with_seed(4).static_baseline();
+        let full = run(&base).unwrap();
+        assert!(full.secret_recovered && full.first_signing_epoch.is_some());
+        let seeds_only =
+            run(&base.clone().with_capabilities(Capabilities::from_names(&["read-seed"]).unwrap())).unwrap();
+        assert!(!seeds_only.secret_recovered);
+        assert_eq!(seeds_only.shares_captured, 0);
+        assert_eq!(seeds_only.first_signing_epoch, full.first_signing_epoch);
+        let shares_only =
+            run(&base.clone().with_capabilities(Capabilities::from_names(&["read-shares"]).unwrap())).unwrap();
+        assert_eq!(shares_only.recovered_at_epoch, full.recovered_at_epoch);
+        assert!(shares_only.epochs_with_signing_capability.is_empty());
+        // qstate's Layer B: custody shares are shares of the signing seeds, so the same share reads
+        // give every current key once t shares of a current-seed sharing are held.
+        let seeds = run(&base
+            .clone()
+            .with_capabilities(Capabilities::from_names(&["read-shares"]).unwrap())
+            .with_custody_of_seeds(true))
+        .unwrap();
+        assert_eq!(seeds.recovered_at_epoch, full.recovered_at_epoch);
+        assert!(!seeds.epochs_with_signing_capability.is_empty(), "custody recovery gives signing keys");
+        assert!(seeds.keys_held_per_epoch.iter().all(|&h| h == 0), "no seed was read directly");
+        // Failed erasure only matters to an adversary that can read raw memory.
+        let leaky = SimConfig::new(5, 3, 2, 30)
+            .with_strategy(Strategy::SlidingWindow { stride: 0 })
+            .with_retained_stale_epochs(1)
+            .with_seed(3);
+        assert_eq!(run(&leaky).unwrap().recovered_at_epoch, Some(1));
+        let live_only = leaky.with_capabilities(Capabilities::from_names(&["read-shares", "read-seed"]).unwrap());
+        assert!(!run(&live_only).unwrap().secret_recovered);
+    }
+
+    /// Crashing n - t + 1 nodes takes liveness away, and a refresh that cannot run leaves the share
+    /// epoch open: with t > (n + 1) / 2 a crash-and-read adversary with k < t then collects t shares
+    /// of one epoch, which the same adversary without crashes never does.
+    #[test]
+    fn crashes_break_liveness_and_stall_refresh() {
+        let crash_only = Capabilities { crash: true, ..Capabilities::NONE };
+        for k in 0..=5u8 {
+            let r = run(&SimConfig::new(5, 3, k, 8).with_capabilities(crash_only).with_seed(1)).unwrap();
+            let lost = 5 - k < 3;
+            assert_eq!(r.epochs_without_liveness.len(), if lost { 8 } else { 0 }, "k = {k}");
+            assert_eq!(r.refreshes_skipped, if lost { 7 } else { 0 }, "k = {k}");
+            assert_eq!(r.final_share_epoch, if lost { 0 } else { 7 }, "k = {k}");
+            assert!(!r.secret_recovered && r.epochs_with_signing_capability.is_empty());
+        }
+        let cfg = SimConfig::new(5, 4, 2, 6).with_strategy(Strategy::AdaptiveGreedy).with_seed(6);
+        assert!(!run(&cfg).unwrap().secret_recovered);
+        let r = run(&cfg.with_capabilities(Capabilities { crash: true, ..Capabilities::PASSIVE })).unwrap();
+        assert_eq!(r.recovered_at_epoch, Some(1));
+        assert_eq!(r.recovery_route, Some(RecoveryRoute::SameEpoch { share_epoch: 0 }));
+        assert_eq!(r.refreshes_completed, 0);
+        // Keys never evolved either (no refresh, no rotation): the adversary can sign from epoch 1.
+        assert_eq!(r.first_signing_epoch, Some(1));
+    }
+
+    #[test]
+    fn malicious_dealer_shift_is_invisible_inconsistent_is_detected() {
+        let base = SimConfig::new(5, 3, 1, 6).with_strategy(Strategy::AdaptiveGreedy).with_seed(9);
+        let shift = run(&base.clone().with_capabilities(Capabilities {
+            malicious_dealer: Some(DealerAttack::ShiftSecret),
+            ..Capabilities::PASSIVE
+        }))
+        .unwrap();
+        let d = shift.dealer.unwrap();
+        assert_eq!(d.malicious_rounds, vec![0, 1, 2, 3, 4]);
+        assert_eq!(d.malicious_dealings, 5);
+        assert_eq!(d.corrupted_from_share_epoch, Some(1));
+        assert_eq!(d.undetected_share_epochs, vec![1, 2, 3, 4, 5]);
+        assert!(d.detected_share_epochs.is_empty());
+        assert!(!shift.secret_recovered);
+
+        let inc = run(&base.clone().with_capabilities(Capabilities {
+            malicious_dealer: Some(DealerAttack::Inconsistent),
+            ..Capabilities::PASSIVE
+        }))
+        .unwrap();
+        let d = inc.dealer.unwrap();
+        assert_eq!(d.detected_share_epochs, vec![1, 2, 3, 4, 5]);
+        assert!(d.undetected_share_epochs.is_empty());
+
+        // n == t: there is no extra share to check against, so even inconsistency goes unseen.
+        let tight = run(&SimConfig::new(3, 3, 1, 3).with_seed(2).with_capabilities(Capabilities {
+            malicious_dealer: Some(DealerAttack::Inconsistent),
+            ..Capabilities::PASSIVE
+        }))
+        .unwrap();
+        let d = tight.dealer.unwrap();
+        assert_eq!(d.undetected_share_epochs, vec![1, 2]);
+        assert!(d.detected_share_epochs.is_empty());
+
+        // Honest dealing: a report exists (capability set) but nothing happens without dealings.
+        let none = run(&base.with_compromise_every(100).with_capabilities(Capabilities {
+            malicious_dealer: Some(DealerAttack::ShiftSecret),
+            ..Capabilities::PASSIVE
+        }))
+        .unwrap();
+        // The adversary acts only at epoch 0, so it deals maliciously once (end of epoch 0).
+        assert_eq!(none.dealer.unwrap().malicious_rounds, vec![0]);
+    }
+
+    /// The adversary undoes its own injected errors: corrected captured shares reconstruct the real
+    /// secret, uncorrected ones the shifted value.
+    #[test]
+    fn malicious_dealer_knows_its_own_errors() {
+        let rr = RunRng::new(Some(4)).unwrap();
+        let secret = [0x3cu8; 32];
+        for attack in [DealerAttack::ShiftSecret, DealerAttack::Inconsistent] {
+            let c = Committee::deal(&secret, Params::new(3, 5).unwrap(), &mut rr.stream("t-deal", 0, 0)).unwrap();
+            let mut adv = Adversary::new(5);
+            let c = malicious_refresh(&c, &rr, &[(2, attack)], &mut adv).unwrap();
+            assert_eq!(c.epoch(), 1);
+            let raw: Vec<&Share> = c.shares()[..3].iter().collect();
+            assert!(!bool::from(shamir::reconstruct(&raw).unwrap().as_slice().ct_eq(&secret[..])), "{attack:?}");
+            let fixed: Vec<Share> = c.shares()[..3].iter().map(|s| adv.corrected(s).unwrap()).collect();
+            assert!(bool::from(shamir::reconstruct(&fixed).unwrap().as_slice().ct_eq(&secret[..])), "{attack:?}");
+            let all_fixed: Vec<Share> = c.shares().iter().map(|s| adv.corrected(s).unwrap()).collect();
+            assert!(shamir::reconstruct(&all_fixed).is_ok());
+        }
+    }
+
+    #[test]
+    fn interval_sweep_converts_windows_to_time() {
+        let base = SimConfig::new(5, 3, 1, 1).with_strategy(Strategy::AdaptiveGreedy);
+        let intervals = vec![1_000, 2_000, 4_000, 0];
+        let spec = IntervalSweepSpec {
+            base,
+            tick_ms: IntervalSweepSpec::common_tick_ms(1_000, &intervals),
+            compromise_period_ms: 1_000,
+            refresh_intervals_ms: intervals,
+            duration_ms: 40_000,
+            runs: 4,
+            base_seed: Some(21),
+        };
+        assert_eq!(spec.tick_ms, 1_000);
+        assert_eq!(spec.epochs(), 40);
+        let rows = interval_sweep(&spec).unwrap();
+        assert_eq!(rows.len(), 4);
+        // 1 s and 2 s refresh: at most 2 shares (and keys) per share epoch, below t = 3.
+        for row in &rows[..2] {
+            assert_eq!(row.aggregate.secret_recovered, 0);
+            assert_eq!(row.mean_signing_window_ms, 0.0);
+        }
+        // 4 s refresh: 3 distinct nodes by the third second of every period.
+        let r4 = &rows[2];
+        assert_eq!(r4.config.refresh_period, 4);
+        assert_eq!(r4.aggregate.secret_recovered, 4);
+        assert_eq!(r4.mean_recovery_time_ms, Some(2_000.0));
+        assert_eq!(r4.mean_signing_window_ms, 20_000.0);
+        assert_eq!(r4.max_longest_window_ms, 2_000);
+        assert_eq!(r4.signing_time_fraction, 0.5);
+        // 9 refreshes in 40 s (none after the last epoch).
+        assert!((r4.refreshes_per_hour - 9.0 * 90.0).abs() < 1e-9);
+        // Never refreshing: recovered at 2 s, can sign from then on.
+        let r0 = &rows[3];
+        assert_eq!(r0.config.ratchet, RatchetMode::Off);
+        assert_eq!(r0.mean_recovery_time_ms, Some(2_000.0));
+        assert_eq!(r0.mean_signing_window_ms, 38_000.0);
+        assert_eq!(r0.runs.len(), 4);
+        assert_eq!(r0.runs[1].seed, Some(22));
+
+        let bad = |f: &dyn Fn(&mut IntervalSweepSpec)| {
+            let mut s = spec.clone();
+            f(&mut s);
+            interval_sweep(&s).is_err()
+        };
+        assert!(bad(&|s| s.tick_ms = 0));
+        assert!(bad(&|s| s.refresh_intervals_ms = vec![1_500]));
+        assert!(bad(&|s| s.compromise_period_ms = 2_500));
+        assert!(bad(&|s| s.duration_ms = 10));
+        assert!(bad(&|s| s.runs = 0));
+        assert!(bad(&|s| s.duration_ms = u64::MAX)); // more than MAX_INTERVAL_SWEEP_EPOCHS epochs
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(96))]
 
@@ -2006,7 +3056,7 @@ mod tests {
             t_frac in 0.0f64..1.0,
             k_frac in 0.0f64..1.0,
             p in 0u64..=4,
-            strat in 0usize..5,
+            strat in 0usize..ALL_STRATEGIES.len(),
             ratchet in 0usize..3,
             retained in 0u64..=2,
             epochs in 1u64..=16,

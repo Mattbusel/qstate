@@ -53,8 +53,8 @@ cargo bench --bench scaling    > bench-results/scaling.txt    2>&1   # 0m56.6s
 # re-runs after the review fixes (see Provenance above)
 cargo bench --bench primitives -- "verify|public_key_decode" > bench-results/primitives_rerun_verify_decode.txt 2>&1  # 0m55.7s
 cargo bench --bench sharing -- refresh_round_32B > bench-results/sharing_rerun_refresh_round.txt 2>&1             # 0m30.7s
-# snapshot criterion's JSON into the repo and print the medians table (criterion dir = <cargo target dir>/criterion;
-# here C:/Users/Matthew/.cargo/cargo-target/criterion). Later: regenerate from the snapshot instead of <criterion dir>.
+# snapshot criterion's JSON into the repo and print the medians table (criterion dir = <cargo target dir>/criterion,
+# here a shared CARGO_TARGET_DIR). Later: regenerate from the snapshot instead of <criterion dir>.
 GROUPS="ml_dsa_87 slh_dsa_shake_256f slh_dsa_shake_256s hybrid_mldsa87_slh256f hybrid_mldsa87_slh256s \
     static_vs_evolving_256f static_vs_evolving_256s threshold_3of5_256f shamir_32B shamir_4KiB_3of5 refresh_round_32B \
     refresh_node_local batch_verify_96_hybrid_256f"

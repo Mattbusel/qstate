@@ -1,0 +1,60 @@
+# cargo-deny configuration (https://embarkstudios.github.io/cargo-deny/). CI runs `cargo deny check`.
+# Covers the whole workspace: the qstate library and the publish = false evaluation crates in crates/*.
+# The fuzz/ workspace is separate and not checked here.
+
+[graph]
+# Check every feature (qstate's optional `serde` included) and every target platform.
+all-features = true
+# The default, stated explicitly. Observed with cargo-deny 0.22.3 on 2026-12-06: dev-only crates
+# (criterion, proptest, serde_yaml_ng and what they pull in) still do not appear in its graph, with or
+# without this setting. `cargo audit`, which scans every package in Cargo.lock, covers them; CI runs both.
+exclude-dev = false
+
+[output]
+feature-depth = 1
+
+# RustSec advisories (the same database cargo-audit reads).
+[advisories]
+version = 2
+# Yanked crate versions fail the check.
+yanked = "deny"
+# Advisories accepted after review go here with a reason, e.g.
+# { id = "RUSTSEC-0000-0000", reason = "..." }
+ignore = []
+
+[licenses]
+version = 2
+# Every license some dependency in Cargo.lock actually needs (checked with `cargo metadata` on
+# 2026-12-06). An SPDX `A OR B` expression passes when one side is allowed.
+allow = [
+    "MIT",          # most of the tree
+    "Apache-2.0",   # ciborium (criterion), sync_wrapper, borsh-derive, ...
+    "BSD-3-Clause", # subtle, matchit (MIT AND BSD-3-Clause)
+    "Unicode-3.0",  # icu_* / zerovec / yoke (url via idna), unicode-ident
+    "CC0-1.0",      # bitcoin, secp256k1, bitcoin_hashes, hex-conservative (qstate-adapters)
+    "MITNFA",       # hex_lit (bitcoin)
+    "Zlib",         # zlib-rs (flate2)
+]
+confidence-threshold = 0.9
+exceptions = []
+
+[licenses.private]
+# The workspace crates under crates/ are publish = false; their own license field is MIT anyway.
+ignore = true
+
+[bans]
+# Two versions of one crate cost build time and binary size but are not a correctness problem.
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace path dependencies (crates/* -> qstate) are not wildcards from a registry.
+allow-wildcard-paths = true
+highlight = "all"
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

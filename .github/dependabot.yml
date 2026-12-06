@@ -1,0 +1,26 @@
+# Monthly dependency update pull requests. Every update still has to pass CI (tests, ACVP vectors,
+# cargo-audit / cargo-deny, the reproduce smoke job) before it is merged by hand.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      rust-dependencies:
+        patterns: ["*"]
+        # The PQ primitives are reviewed one at a time (a new ml-dsa / slh-dsa is a new implementation).
+        exclude-patterns: ["ml-dsa", "slh-dsa"]
+  - package-ecosystem: cargo
+    directory: /fuzz
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]

@@ -1,0 +1,31 @@
+[package]
+name = "qstate-adapters"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Experimental application-level Bitcoin / Ethereum / Solana / custody adapters and the synthetic workload format for qstate"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+qstate = { workspace = true, features = ["serde"] }
+# Bitcoin adapter: real BIP-143 / BIP-341 sighashes and the classical (secp256k1) signer behind the
+# qstate policy gate. 0.32.x is the current stable line (0.33 is a beta as of Dec 2026).
+bitcoin = { version = "0.32.102", default-features = false, features = ["std"] }
+# Seeded, reproducible synthetic keys (ChaCha20Rng) and OS randomness.
+rand.workspace = true
+rand_core.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Keccak-256 for EIP-191 / EIP-712 (Ethereum's hash, NOT FIPS 202 SHA3-256).
+sha3.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+# tests/properties.rs: parsers of untrusted input never panic and round-trip.
+proptest.workspace = true

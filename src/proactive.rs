@@ -384,7 +384,13 @@ pub fn hash_commitment(share: &Share, salt: &CommitmentSalt) -> ShareCommitment 
     let mut out = [0u8; 32];
     shake256_ds(
         "share-commitment",
-        &[&share.epoch().to_le_bytes(), &[share.index()], &[share.threshold()], salt.expose_secret(), share.expose_data()],
+        &[
+            &share.epoch().to_le_bytes(),
+            &[share.index()],
+            &[share.threshold()],
+            salt.expose_secret(),
+            share.expose_data(),
+        ],
         &mut out,
     );
     ShareCommitment(out)
@@ -537,10 +543,7 @@ impl Committee {
         }
 
         // (3) Validate everything before touching any share.
-        self.shares
-            .par_iter()
-            .zip(inbox.par_iter())
-            .try_for_each(|(s, rx)| validate_refresh(s, rx))?;
+        self.shares.par_iter().zip(inbox.par_iter()).try_for_each(|(s, rx)| validate_refresh(s, rx))?;
 
         // (4) Apply and recommit; the previous epoch's salts drop (and zeroize) here.
         self.shares.par_iter_mut().zip(inbox.par_iter()).for_each(|(s, rx)| apply_refresh(s, rx));
@@ -587,7 +590,9 @@ mod tests {
     }
 
     fn seeded(base: u64) -> impl Fn(u8, u64) -> StdRng + Sync {
-        move |dealer, epoch| StdRng::seed_from_u64(base ^ ((dealer as u64) << 40) ^ epoch.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        move |dealer, epoch| {
+            StdRng::seed_from_u64(base ^ ((dealer as u64) << 40) ^ epoch.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        }
     }
 
     const SECRET: &[u8; 32] = b"qstate proactive refresh secret!";
@@ -816,7 +821,11 @@ mod tests {
         let target = c.commitments()[1]; // commits to share 2
         let unsalted = |s: &Share| {
             let mut out = [0u8; 32];
-            shake256_ds("share-commitment", &[&s.epoch().to_le_bytes(), &[s.index()], &[s.threshold()], s.expose_data()], &mut out);
+            shake256_ds(
+                "share-commitment",
+                &[&s.epoch().to_le_bytes(), &[s.index()], &[s.threshold()], s.expose_data()],
+                &mut out,
+            );
             out
         };
         let real2 = c.share(2).unwrap();

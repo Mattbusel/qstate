@@ -1,0 +1,42 @@
+[package]
+name = "qstate-node"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "qstate lab network: coordinator, node and lab roles over HTTP, public REST API, SSE events, simulated adversary"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "qstate-node"
+path = "src/main.rs"
+
+[dependencies]
+qstate = { workspace = true, features = ["serde"] }
+rand.workspace = true
+rand_core.workspace = true
+# Sizes the global pool (ledger verification) to --worker-threads.
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+
+axum = "0.8.9"
+# `Bytes::from_owner` (1.9+) lets a zeroizing buffer back an HTTP request body without a copy.
+bytes = "1.12"
+clap = { version = "4.6", features = ["derive", "env"] }
+futures-util = "0.3"
+# Plain HTTP/1.1 only: no TLS stack, no system proxy lookup (internal traffic is lab-local).
+reqwest = { version = "0.13", default-features = false }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+
+[dev-dependencies]
+# Leak test: re-derive the signing-key encodings from the node seeds the test hook reveals.
+ml-dsa.workspace = true
+slh-dsa.workspace = true
+serde_yaml_ng = "0.10"

@@ -458,6 +458,63 @@ doctest (`bench-results/tests_2026-12-06.txt`). Four libFuzzer targets ran for 6
 and found no crash (`bench-results/fuzz_2026-12-05.txt`): 999 to 2,733,295 executions per target. That is a smoke test,
 not a fuzzing campaign, and it predates the lazy-decoding change.
 
+### 6.9 Evaluation harness and lab network
+
+The evaluation infrastructure (`qstate-eval`, the `qstate-node` lab network; `docs/ARCHITECTURE.md` section 11) adds
+measurements the sections above lack: the security checks run against the configured scenario, and the protocol runs
+over HTTP. Everything in this subsection is from one run, `results/2026-12-06-baseline` (`report.md`, with every raw
+and derived table under `csv/` and `json/`): `qstate-eval all --config scenarios/baseline.toml --set
+bench.compare_suites=...`, 3-of-5, ML-DSA-87 + SLH-DSA-SHAKE-256f, custody refresh every 1000 ms, key-set rotation
+every 10 refreshes, 4 worker threads, adversary seed 1, on the machine of section 6.1, 168.9 s, from commit `92e083f`
+with uncommitted changes (recorded in the run metadata). Adversary results are a simulated operational attack
+(classical simulation; no quantum cryptanalysis performed).
+
+**Security checks** (5 PASS, 0 FAIL, 6 BOUNDARY). The NIST ACVP vectors pass (864 cases, 0 failed). Against an adaptive
+greedy adversary reading one node per refresh interval (16 runs of 40 epochs), the custody secret is never recovered,
+but signing capability is reached in 16 of 16 runs for a mean of 32.0 of 40 epochs: with rotation every 10 refreshes,
+the key epoch spans 10 custody epochs, enough to collect `t` current keys. This is the two-clock result of section 4.4
+measured with the custody path to signing counted (custody shares are shares of the signing seeds). The
+compromise-window sweep shows the same split: the custody secret is recovered at refresh intervals of 4000 and 8000 ms
+and without refresh, not at 250-2000 ms, while signing is possible at every interval. Threshold compromise locates the
+boundary at `k = t = 3` (at and above it the secret, valid signatures and a theft transaction accepted by
+`Ledger::validate` follow); node failures locate the liveness boundary at `n - t + 1 = 3` crashed nodes. Replay,
+equivocation and junk-authorization checks pass (12/12, 9/9, 9/9 steps as specified); share combination passes (0 of
+960 historical and current share mixes gave the secret). Memory exposure and malicious dealing report BOUNDARY: erasure
+of past buffers is not observable from safe Rust, and a shifting dealer passes every consistency check (gap G2).
+
+*Table 4. Static key versus evolving key, and single key versus 3-of-5, in the evaluation harness (p50; source:
+`results/2026-12-06-baseline`, sections `sign-verify` and `authorization`).*
+
+| operation | static | evolving / 3-of-5 |
+|---|---|---|
+| hybrid sign | 99.00 ms | 104.3 ms (evolving key) |
+| hybrid verify | 2.456 ms | 2.428 ms (evolving key) |
+| key evolution per node and rotation | n/a | 4.570 ms |
+| transaction through `Ledger::apply`, total | 88.90 ms, 53.5 KiB signed | 101.6 ms, 160.0 KiB signed (3-of-5; signatures produced in parallel) |
+
+The harness measures with its own loop rather than criterion, so its medians are not interchangeable with Table 2.
+Multicore scaling of the same suite, batches of 32: signing 11.8 operations per second on one thread and 6.84x on 8
+threads; verification 419.7 per second and 6.47x on 8 threads (section `scaling`).
+
+*Table 5. Lab network on one machine, localhost HTTP, no injected latency (source: same run, sections `network-e2e` and
+`network-refresh`).*
+
+| measurement | result |
+|---|---|
+| 200 synthetic transactions, end to end | 200 authorized in 24.0 s (8.34 per second); p50 114.9 ms, p95 149.2 ms, p99 158.1 ms, max 161.2 ms; 322.8 KiB on the wire per transaction (JSON bodies, every alive node asked to sign) |
+| refresh round, n = 5 / n = 33 | p50 0.681 ms, 16.8 KiB, 35 messages / p50 44.26 ms, 4.19 MiB, 1155 messages |
+| key-set rotation, n = 5 (including the custody re-deal) | p50 179.7 ms, 614.5 KiB, 481.7 ms of process CPU |
+
+**Tradeoff.** Combining the simulator with these unit costs (section `tradeoff`, 16 runs per interval): refreshing every
+250 ms with rotation every 10 refreshes leaves signing capability 10% of the time at 728.059 CPU-seconds and 1100.54 MiB
+of protocol traffic per hour; every 1000 ms, 80% at 182.015 CPU-seconds and 275.13 MiB per hour; every 4000 ms the
+custody secret also falls (16 of 16 runs) and signing reaches 95% (censored at the 40 s horizon). The signing exposure
+falls with the interval here only because rotation is tied to refreshes; the cost is dominated by rotations (481.7 ms
+of CPU each) rather than refresh rounds (2.393 ms each).
+
+These are single-run readings from one shared desktop over localhost; they measure protocol and serialization cost, not
+a wide-area deployment.
+
 ## 7. Limitations
 
 - Nothing is audited: not qstate, and per their READMEs not the `ml-dsa` and `slh-dsa` crates it builds on.
@@ -465,11 +522,13 @@ not a fuzzing campaign, and it predates the lazy-decoding change.
 - Custody refresh is not verifiable or robust against malicious dealers, and any participant can stall it (G2).
 - Erasure is best effort and is known to fail for ML-DSA signing intermediates in the dependency (G3).
 - Machine-level constant time is not established, for our code or the dependencies (G4).
-- Refresh assumes synchrony; there is no network layer and no secure channel (G5).
+- Refresh assumes synchrony and there is no secure channel (G5); the lab network (section 6.9) runs the rounds over
+  plaintext, unauthenticated HTTP with injected delay and loss.
 - Recovery in the demo trusts the coordinator to bind owners to machines.
 - The simulator's adversary is passive during refresh, erasure is perfect unless configured otherwise, and the custody
   secret is static once recovered; its numbers are outcomes of the model, not measurements of a deployment.
-- Benchmarks come from one shared desktop in use; they are indicative, and network costs are not measured.
+- Benchmarks come from one shared desktop in use; they are indicative, and network costs are measured only over
+  localhost HTTP in the lab (section 6.9), not across machines.
 - The chain layer is an authorization state machine, not a blockchain.
 
 ## 8. Research gaps and open questions

@@ -1,8 +1,8 @@
 //! Data-parallel batch APIs on rayon's work-stealing pool.
 //!
-//! Hybrid signing and verification are independent per item, so batches scale across cores
-//! with no shared mutable state: every worker uses its own RNG handle (the OS CSPRNG by default)
-//! and reads keys through shared references. Results come back in input order.
+//! Signing and verification (any [`crate::SignatureSuite`]) are independent per item, so batches
+//! scale across cores with no shared mutable state: every worker uses its own RNG handle (the OS
+//! CSPRNG by default) and reads keys through shared references. Results come back in input order.
 //!
 //! [`with_threads`] runs a closure in a dedicated pool of a chosen size, so benchmarks can measure
 //! multicore scaling (1, 2, 4, ... threads) on the same code path.
@@ -49,10 +49,7 @@ pub fn batch_sign(sk: &HybridSecretKey, msgs: &[&[u8]], ctx: &[u8]) -> Result<Ve
 /// repeatable. This is for benchmarks and tests: the randomness only hedges (FIPS 204/205 also
 /// define deterministic signing), but production callers should use [`batch_sign`].
 pub fn batch_sign_seeded(sk: &HybridSecretKey, msgs: &[&[u8]], ctx: &[u8], seed: u64) -> Result<Vec<HybridSignature>> {
-    msgs.par_iter()
-        .enumerate()
-        .map(|(i, m)| hybrid::sign_with_rng(sk, m, ctx, &mut job_rng(seed, i)))
-        .collect()
+    msgs.par_iter().enumerate().map(|(i, m)| hybrid::sign_with_rng(sk, m, ctx, &mut job_rng(seed, i))).collect()
 }
 
 fn job_rng(seed: u64, i: usize) -> StdRng {
@@ -141,8 +138,22 @@ mod tests {
         assert!(batch_verify_all(&jobs));
         // Results stay in input order: swap the signatures of messages 3 and 7, and exactly those
         // two jobs fail.
-        let swapped_sigs: Vec<VerifyJob<'_>> =
-            (0..refs.len()).map(|i| (pk, refs[i], CTX, &sigs[if i == 3 { 7 } else if i == 7 { 3 } else { i }])).collect();
+        let swapped_sigs: Vec<VerifyJob<'_>> = (0..refs.len())
+            .map(|i| {
+                (
+                    pk,
+                    refs[i],
+                    CTX,
+                    &sigs[if i == 3 {
+                        7
+                    } else if i == 7 {
+                        3
+                    } else {
+                        i
+                    }],
+                )
+            })
+            .collect();
         let r = batch_verify(&swapped_sigs);
         let seq: Vec<bool> = swapped_sigs.iter().map(|(p, m, c, s)| hybrid::verify(p, m, c, s)).collect();
         assert_eq!(r, seq);
@@ -185,9 +196,9 @@ mod tests {
         let auths = sign_threshold(&ks, &signers, b"m", CTX).unwrap();
 
         let cases: Vec<Vec<Authorization>> = vec![
-            auths.clone(),                                          // 4 valid
-            auths[..3].to_vec(),                                    // exactly t
-            auths[..2].to_vec(),                                    // t - 1
+            auths.clone(),                                              // 4 valid
+            auths[..3].to_vec(),                                        // exactly t
+            auths[..2].to_vec(),                                        // t - 1
             vec![auths[0].clone(), auths[1].clone(), auths[0].clone()], // duplicate
             {
                 let mut bad = auths[..3].to_vec();
@@ -218,5 +229,24 @@ mod tests {
         let sigs = with_threads(2, || batch_sign(&sk, &refs, CTX)).unwrap().unwrap();
         assert!(sigs.iter().zip(&refs).all(|(s, m)| sk.public_key().verify(m, CTX, s)));
         assert!(current_threads() >= 1);
+    }
+
+    #[test]
+    fn batch_apis_work_for_single_algorithm_suites() {
+        use crate::suite::{MlDsaLevel, SignatureSuite};
+        let suite = SignatureSuite::MlDsaOnly(MlDsaLevel::MlDsa65);
+        let keys: Vec<HybridSecretKey> =
+            (40..43).map(|b| HybridSecretKey::from_seed(&MasterSeed::from_bytes(&mut [b; 32]), suite)).collect();
+        let refs: Vec<&[u8]> = vec![b"x", b"y"];
+        let sigs = batch_sign_seeded(&keys[0], &refs, CTX, 7).unwrap();
+        assert_eq!(sigs, batch_sign_seeded(&keys[0], &refs, CTX, 7).unwrap());
+        let jobs: Vec<VerifyJob<'_>> =
+            refs.iter().zip(&sigs).map(|(m, s)| (keys[0].public_key(), *m, CTX, s)).collect();
+        assert!(batch_verify_all(&jobs));
+        let ks = KeySet::new(0, 2, keys.iter().map(|k| k.public_key().clone()).collect()).unwrap();
+        let signers: Vec<(u8, &HybridSecretKey)> = vec![(0, &keys[0]), (2, &keys[2])];
+        let auths = sign_threshold(&ks, &signers, b"m", CTX).unwrap();
+        assert_eq!(verify_threshold(&ks, b"m", CTX, &auths), policy::verify_threshold(&ks, b"m", CTX, &auths));
+        assert!(verify_threshold(&ks, b"m", CTX, &auths).is_ok());
     }
 }

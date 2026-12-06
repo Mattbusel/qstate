@@ -1,84 +1,137 @@
 # qstate
 
-Experimental Rust library: post-quantum hybrid signatures (ML-DSA-87 **and** SLH-DSA, both required), `t`-of-`n`
-authorization by independent keys that evolve each epoch, and proactively refreshed Shamir custody of each node's
-key seed. Includes a mobile-adversary simulator, a distributed demo and a replay-protected ledger example.
+Experimental Rust library: post-quantum hybrid signatures (ML-DSA **and** SLH-DSA, both required), `t`-of-`n`
+authorization by independent keys that evolve at each key-set rotation, and proactively refreshed Shamir custody of each
+node's key seed. Around it: a lab network (coordinator + nodes over HTTP, REST API, CLI, live dashboard, Docker), an
+evaluation harness (`qstate-eval`) that writes reports only from what it measured on your machine, and experimental
+blockchain adapters.
 
-**Research prototype. Not audited. Do not protect anything of value with it.** The underlying RustCrypto `ml-dsa`
-0.1.2 and `slh-dsa` 0.2.0 crates state they have never been independently audited. No new primitive and no new
-security proof are offered.
+**Status: experimental research software. Not audited. Not production-certified.** Do not protect anything of value
+with it. The RustCrypto `ml-dsa` 0.1.2 and `slh-dsa` 0.2.0 crates it uses state that they have never been
+independently audited. No new primitive and no new security proof are offered. Every adversary result is a simulated
+operational attack (classical simulation; no quantum cryptanalysis performed).
 
-## What it is
+## Launch
 
-- **Signing (layer A).** Each node holds its own ML-DSA-87 + SLH-DSA-SHAKE-256f/s key derived from a 32-byte seed.
-  The seed evolves per epoch: `seed_{e+1} = SHAKE256(tag, seed_e, fresh_entropy, e)`; the old one is zeroized. An
-  action needs `t` valid hybrid signatures from the current key set. Rotating the key set needs `t` current
-  signatures. No private key is ever reconstructed.
-- **Custody (layer B).** Each seed is Shamir-shared `t`-of-`n` over GF(2^8) and refreshed with Herzberg-Jarecki-
-  Krawczyk-Yung zero-sharing, so shares from different epochs do not combine. Recovering a crashed node
-  reconstructs its seed on that node only.
-- **Ledger.** Accounts bound to key sets; rejects same-chain replay, cross-chain replay, stale-epoch and expired
-  transactions. Not a blockchain: no consensus, no networking.
+```sh
+docker compose -f deploy/docker-compose.yml up --build          # coordinator + 5 node containers
+```
+
+or, without Docker (coordinator + `n` nodes in one process over localhost HTTP):
+
+```sh
+cargo build --release -p qstate-node -p qstate-eval -p qstate-cli
+target/release/qstate-node lab --nodes 5 --threshold 3
+```
+
+Dashboard: `http://127.0.0.1:8080/` (nothing opens a browser). API: `http://127.0.0.1:8080/api/v1`, spec
+[`docs/api/openapi.yaml`](docs/api/openapi.yaml). Everything binds to `127.0.0.1`; the API has no authentication. Docker
+settings (`n`, `t`, suite, refresh, rotation, latency, adversary, CPU and memory per container) come from `deploy/.env`
+(copy [`deploy/.env.example`](deploy/.env.example); every value has a default).
+
+## CLI (`target/release/qstate`, talks to `--api`, default `http://localhost:8080`)
+
+```sh
+qstate status
+qstate reset --nodes 7 --threshold 4 --suite mldsa65            # `qstate suites` lists all 51 suite ids
+qstate config set network.refresh_interval_ms=250 latency.mean_ms=5 latency.loss=0.1
+qstate tx submit --amount 5                                     # also --data-bytes 256, --replay <seq>
+qstate workload run --count 500 --rate 50 --wait
+qstate crash 3 && qstate recover 3
+qstate compromise 2 --capabilities read-shares,read-seed        # simulated memory read
+qstate metrics                                                  # p50/p95/p99 from raw samples, bytes, CPU, memory
+qstate events tail --replay 20
+qstate keygen --suite mldsa65 --out key.json                    # offline, synthetic keys: also sign, verify
+```
+
+## Run your own scenario and get a report
+
+```sh
+target/release/qstate-eval config --defaults > my.toml          # every setting, documented, with its default
+target/release/qstate-eval all --config my.toml --set network.nodes=7 --out eval-out
+```
+
+Run kinds: `security` (11 PASS / FAIL / BOUNDARY checks, including NIST ACVP vectors), `bench` (sign/verify, static
+key vs evolving key, t-of-n authorization vs single key, multicore scaling, refresh), `network` (in-process lab:
+end-to-end latency, bytes on the wire, refresh vs `n`, rotations), `tradeoff` (compromise window vs refresh overhead),
+`all`. Each run writes `eval-out/<run id>/`: `report.html`, `report.md`, `results.json`, `config.toml`, and every raw
+and derived table as CSV and JSON, with machine, git commit, crate versions, configuration and command. The same runs
+start from the dashboard or `qstate bench --remote --kind all --wait` and download with `qstate reports get <id>.html`.
+Ready-made scenarios: [`scenarios/`](scenarios/). Every field, workload format and custom chain adapter:
+[`docs/EVALUATION_GUIDE.md`](docs/EVALUATION_GUIDE.md).
 
 ## Measured results
 
-Intel i7-13700KF, Windows 11, rustc 1.100.0, single thread unless stated. Shared desktop in use, so timings vary up
-to ~26% between runs. Source: [`bench-results/`](bench-results/SUMMARY.md).
+Intel i7-13700KF, Windows 11, rustc 1.100.0, shared desktop in use (timings vary up to ~26% between runs). Suite
+ML-DSA-87 + SLH-DSA-SHAKE-256f, 3-of-5.
 
-| | result |
-|---|---|
-| hybrid sign (ML-DSA-87 + SLH-DSA-256f) | 95.41 ms median (SLH-DSA 93.18 ms, ML-DSA 1.15 ms) |
-| hybrid verify, 256f / 256s | 2.57 ms / 1.30 ms |
-| key evolution (ratchet + keygen + erase), 256f | 4.77 ms |
-| custody refresh round, 32-byte seed, n = 5 / 16 | 10.44 µs / 46.15 µs |
-| batch verify 96 signatures, 1 / 24 threads | 247.75 ms / 20.76 ms (11.93x) |
-| hybrid signature size, 256f / 256s | 54,485 / 34,421 bytes |
-| 3-of-5 signed transaction | 163,582 bytes |
-| simulator: 3-of-5, adversary takes 1 node per epoch, 40 epochs, 16 seeded runs | evolving state: 0/16 recover a seed or can sign. Static keys: 16/16 recover |
+| measurement | result | source |
+|---|---|---|
+| security checks | 5 PASS, 0 FAIL, 6 BOUNDARY; 864 ACVP cases passed, 0 failed | [`results/2026-12-06-baseline`](results/2026-12-06-baseline/report.md) |
+| simulated adversary, 1 node per epoch, 16 runs x 40 epochs, keys rotated every 10 refreshes | custody secret recovered 0/16; could sign 16/16 (mean 32.0 of 40 epochs) | same, `adaptive-adversary` |
+| same, keys rotated at every refresh / static keys | 0/16 recover or sign / 16/16 both | [`bench-results/adversary_sim_2026-12-05.txt`](bench-results/adversary_sim_2026-12-05.txt) |
+| sign p50, static key vs evolving key | 99.00 ms vs 104.3 ms (verify 2.456 vs 2.428 ms) | `results/2026-12-06-baseline`, `sign-verify` |
+| transaction through the ledger, single key vs 3-of-5 | p50 88.90 ms, 53.5 KiB vs 101.6 ms, 160.0 KiB | same, `authorization` |
+| multicore scaling, 1 to 8 threads | sign 11.8 ops/s, 6.84x; verify 419.7 ops/s, 6.47x | same, `scaling` |
+| lab network end to end (localhost HTTP, 200 tx) | 200/200 authorized, 8.34/s; p50 114.9, p95 149.2, p99 158.1 ms; 322.8 KiB per tx | same, `network-e2e` |
+| lab refresh round, n = 5 / 33; rotation at n = 5 | p50 0.681 ms, 16.8 KiB / 44.26 ms, 4.19 MiB; rotation p50 179.7 ms, 614.5 KiB | same, `network-refresh` |
+| refresh every 1000 ms (rotation every 10) | signing possible 80% of the time; 182.015 CPU-s and 275.13 MiB per hour | same, `tradeoff` |
+| hybrid sign / verify, single thread (criterion medians) | 95.41 ms / 2.57 ms | [`bench-results/SUMMARY.md`](bench-results/SUMMARY.md) |
+| hybrid signature / 3-of-5 signed transfer | 54,485 / 163,582 bytes | same |
+
+Reproduce every published number: `bash scripts/reproduce.sh` (or `scripts/reproduce.ps1`; `--quick` for minutes), see
+[`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md).
 
 ## Findings
 
-1. A deterministic ratchet (no fresh entropy) gives forward security but leaves the signing window exactly as large as
-   a static key.
-2. Custody refresh does not shorten the signing window. That window is the key-rotation period, and each rotation is a
-   ~177 KB on-chain transaction for 3-of-5.
+1. Custody refresh does not shorten the signing window. That window is the key-rotation period; each rotation is an
+   on-chain transaction (176,888 bytes for 3-of-5).
+2. Custody shares are shares of the signing seeds: `t` shares of one custody epoch give every current key until the
+   next rotation.
+3. A deterministic ratchet (no fresh entropy) gives forward security but leaves the signing window as large as a static
+   key.
+
+## Blockchain adapters (experimental, [`docs/ADAPTERS.md`](docs/ADAPTERS.md))
+
+All adapters are **application-level**: qstate authorizes the chain-native digest off chain and a gate releases it to the
+chain's existing classical signer. On-chain security stays classical (not post-quantum). Native on-chain ML-DSA /
+SLH-DSA verification **requires a consensus change** and is implemented nowhere here.
+
+- **Bitcoin:** BIP-143 / BIP-341 sighashes gate a secp256k1 co-signer. On-chain spend remains ECDSA / Schnorr.
+- **Ethereum:** EIP-712 / EIP-191 digests gate the signer. On-chain verification remains ECDSA.
+- **Solana:** legacy and versioned message bytes gate the signer. The runtime checks Ed25519; no PQ signature fits a
+  1232-byte transaction.
+- **Custody:** tiered role quorums, withdrawal lifecycle, signed hash-chained audit log, key ceremony and recovery.
 
 ## Limitations
 
-- **No threshold signature.** No standardized threshold ML-DSA/SLH-DSA exists; `t`-of-`n` is `t` separate
-  signatures (multisig-style). Open gap.
-- **Refresh is not verifiable.** No post-quantum VSS; a malicious dealer can corrupt or stall a refresh. Custody
-  assumes honest-but-curious dealers.
-- **Erasure is best effort.** Zeroize on drop, no memory locking. `ml-dsa` 0.1.2 leaves per-signature intermediates
-  in memory.
-- **Constant time is source-level only.** In compiled x86-64, LLVM branches on bits of public scalars (never secret
-  bytes) in GF(2^8). The PQ crates' side channels were not audited.
-- **Synchronous epochs, in-process channels.** No real network layer or authenticated transport.
-- **One seed per node.** Both signature halves derive from one seed via SHAKE256, so SHAKE256 is a shared point of
-  failure.
-- Fuzzing was a 60-second smoke test per target, not a campaign.
+- No threshold signature: `t`-of-`n` is `t` separate signatures (no standardized threshold ML-DSA/SLH-DSA exists).
+- Refresh is not verifiable (no post-quantum VSS); custody assumes honest-but-curious dealers.
+- Erasure is best effort; `ml-dsa` 0.1.2 leaves per-signature intermediates in memory.
+- The lab is a lab: plaintext, unauthenticated internal HTTP (anyone reaching a node's port 9000 can act as the
+  coordinator), injected rather than real network latency, a trusted coordinator, an in-process adversary.
+- Constant time is source-level only; the PQ crates' side channels were not audited. Fuzzing was a smoke test.
 
-## Run
+## Use the library
 
-Use `--release`: SLH-DSA signing is very slow in debug builds.
+`cargo add qstate` (`--features serde` for serde support). Examples:
+`cargo run --release --example threshold_authorization` (also `evolving_custody`, `ledger_integration`,
+`sign_verify_suites`, `blockchain_auth`, `distributed_demo`, `adversary_sim`, `memory_profile`).
 
 ```sh
-cargo test --release                              # 129 unit + 15 property tests + doctest
-cargo run --release --example blockchain_auth     # ledger, replay attempts, key rotation
-cargo run --release --example distributed_demo    # 5 node threads + coordinator
-cargo run --release --example adversary_sim       # simulator sweeps (seeded, reproducible)
-cargo run --release --example memory_profile      # sizes and heap usage
-cargo bench --bench primitives                    # also: evolving, sharing, scaling
-cargo +nightly fuzz run transaction_decode        # 4 decoder targets in fuzz/
+cargo test --workspace --release                     # use --release: SLH-DSA is very slow in debug builds
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 ## Docs
 
-- [`docs/PAPER.md`](docs/PAPER.md): research paper (design, security analysis, evaluation, research gaps, references)
-- [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md): adversaries, goals, non-goals
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): layers, data flow, parallelism, memory hygiene
-- [`DESIGN.md`](DESIGN.md): build contract and review findings
-- [`bench-results/SUMMARY.md`](bench-results/SUMMARY.md): every measurement, machine details, reproduction commands
+[`EVALUATION_GUIDE`](docs/EVALUATION_GUIDE.md) (step by step, every setting) ·
+[`THREAT_MODEL`](docs/THREAT_MODEL.md) (adversaries, assumptions, lab trust model) ·
+[`PROTOCOL`](docs/PROTOCOL.md) (lab network messages, rounds, ledger rules) ·
+[`ARCHITECTURE`](docs/ARCHITECTURE.md) · [`ADAPTERS`](docs/ADAPTERS.md) · [`REPRODUCIBILITY`](docs/REPRODUCIBILITY.md) ·
+[`PAPER`](docs/PAPER.md) · [`openapi.yaml`](docs/api/openapi.yaml) · [`results/`](results/README.md) ·
+[`bench-results/`](bench-results/SUMMARY.md) · [`DESIGN.md`](DESIGN.md), [`EVAL_DESIGN.md`](EVAL_DESIGN.md) (build
+contracts and review findings)
 
 ## License
 

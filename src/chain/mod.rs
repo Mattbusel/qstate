@@ -4,8 +4,9 @@
 //! no fork choice, no fees, no scripts, and nothing here follows Bitcoin consensus rules. It shows
 //! how qstate's pieces fit a ledger:
 //!
-//! * an **account** is controlled by a [`crate::policy::KeySet`] (`t`-of-`n` independent hybrid
-//!   ML-DSA-87 + SLH-DSA keys); its [`AccountId`] is fixed at genesis and survives rotations;
+//! * an **account** is controlled by a [`crate::policy::KeySet`] (`t`-of-`n` independent keys of
+//!   one [`crate::SignatureSuite`], hybrid ML-DSA-87 + SLH-DSA-SHAKE-256f by default); its
+//!   [`AccountId`] is fixed at genesis and survives rotations;
 //! * a [`Transaction`] has a canonical, strictly decoded, length-prefixed encoding and a 64-byte
 //!   SHAKE256 [`Transaction::sighash`] (domain-separated, binds `chain_id`);
 //! * members authorize the sighash through the policy layer, which also binds the key set epoch and

@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Mattbusel/qstate/blob/main/workloads/schema.json",
+  "title": "qstate synthetic workload item",
+  "description": "One line of a qstate workload file (JSON Lines: one object per line; blank lines and lines starting with # are ignored). Every value is public synthetic data: never put real keys or customer data in a workload. The Rust loader (qstate_adapters::workload) applies these rules plus semantic checks (hex decodes, transactions parse, EIP-712 typed data encodes, ids unique, replay_of names an earlier item of the same chain).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type"],
+  "properties": {
+    "id": {
+      "description": "Label used in reports and by replay_of. Default: line-<n>. Unique within the file.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+    },
+    "chain": {
+      "description": "Chain or workflow. Built in: qstate (the library's own ledger, the default), bitcoin, ethereum, solana, custody. Custom chains registered through qstate_adapters::Registry use their own names.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "default": "qstate",
+      "examples": ["qstate", "bitcoin", "ethereum", "solana", "custody"]
+    },
+    "type": {
+      "description": "Chain-specific item kind (see the per-chain rules below).",
+      "type": "string",
+      "minLength": 1
+    },
+    "amount": {
+      "description": "Amount in the chain's base unit: ledger units (qstate), satoshis (bitcoin), lamports (solana), base units (custody).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "bytes": {
+      "description": "qstate data: size of a synthetic payload in bytes (at most 65536).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65536
+    },
+    "hex": {
+      "description": "Exact raw bytes, hex, optional 0x prefix: qstate data payload, bitcoin unsigned transaction (psbt-like) or 32-byte sighash (raw-sighash), ethereum EIP-191 bytes or 32-byte digest (raw-digest), solana message bytes.",
+      "type": "string",
+      "pattern": "^(0[xX])?([0-9a-fA-F]{2})*$"
+    },
+    "to": {
+      "description": "custody: destination label (must be on the policy's allowlist to execute).",
+      "type": "string",
+      "minLength": 1
+    },
+    "asset": {
+      "description": "custody: asset code.",
+      "type": "string",
+      "minLength": 1
+    },
+    "signers": {
+      "description": "How many members authorize. Default: the key set threshold (custody: the tier's quorum, required roles first).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 255
+    },
+    "tamper": {
+      "description": "Members sign a message whose last bit is flipped; the item must be rejected.",
+      "type": "boolean"
+    },
+    "replay_of": {
+      "description": "Resubmit the signed artifact of the earlier item with this id (same chain); must be rejected.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+    },
+    "wait_s": {
+      "description": "custody: seconds between quorum and the execution attempt (time locks).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "typed_data": {
+      "description": "ethereum eip712: typed data in the eth_signTypedData form.",
+      "type": "object",
+      "required": ["types", "primaryType", "domain", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "types": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "type"],
+              "additionalProperties": false,
+              "properties": { "name": { "type": "string" }, "type": { "type": "string" } }
+            }
+          }
+        },
+        "primaryType": { "type": "string" },
+        "domain": { "type": "object" },
+        "message": { "type": "object" }
+      }
+    },
+    "message": {
+      "description": "ethereum eip191: UTF-8 text for personal_sign.",
+      "type": "string"
+    },
+    "input": {
+      "description": "bitcoin psbt-like: index of the input being signed.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "prevouts": {
+      "description": "bitcoin psbt-like: every spent output, in input order (like PSBT witness_utxo).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["value", "script_pubkey"],
+        "additionalProperties": false,
+        "properties": {
+          "value": { "description": "Satoshis.", "type": "integer", "minimum": 0 },
+          "script_pubkey": { "description": "scriptPubKey, hex.", "type": "string", "pattern": "^([0-9a-fA-F]{2})*$" }
+        }
+      }
+    },
+    "sighash_type": {
+      "description": "bitcoin: sighash type. default exists only for taproot (p2tr / P2TR inputs).",
+      "type": "string",
+      "enum": ["default", "all", "none", "single", "all|anyonecanpay", "none|anyonecanpay", "single|anyonecanpay"]
+    },
+    "expect": {
+      "description": "Expected outcome; the evaluation reports mismatches.",
+      "type": "string",
+      "enum": ["authorized", "rejected"]
+    },
+    "expect_digest": {
+      "description": "Digest an authorized item must produce (hex): bitcoin sighash, ethereum digest, solana message SHA-256, ledger txid, custody request id.",
+      "type": "string",
+      "pattern": "^(0[xX])?([0-9a-fA-F]{2})+$"
+    },
+    "note": {
+      "description": "Free text, ignored.",
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "chain": { "const": "qstate" } } },
+      "then": {
+        "properties": { "type": { "enum": ["transfer", "data", "rotate"] } },
+        "allOf": [
+          { "if": { "properties": { "type": { "const": "transfer" } } }, "then": { "anyOf": [{ "required": ["amount"] }, { "required": ["replay_of"] }] } },
+          {
+            "if": { "properties": { "type": { "const": "data" } } },
+            "then": { "anyOf": [{ "required": ["replay_of"] }, { "oneOf": [{ "required": ["bytes"] }, { "required": ["hex"] }] }] }
+          }
+        ]
+      }
+    },
+    {
+      "if": { "required": ["chain"], "properties": { "chain": { "const": "bitcoin" } } },
+      "then": {
+        "properties": { "type": { "enum": ["p2wpkh", "p2tr", "psbt-like", "raw-sighash"] } },
+        "allOf": [
+          { "if": { "properties": { "type": { "enum": ["p2wpkh", "p2tr"] } } }, "then": { "anyOf": [{ "required": ["amount"] }, { "required": ["replay_of"] }] } },
+          { "if": { "properties": { "type": { "const": "psbt-like" } } }, "then": { "anyOf": [{ "required": ["hex", "input", "prevouts"] }, { "required": ["replay_of"] }] } },
+          { "if": { "properties": { "type": { "const": "raw-sighash" } } }, "then": { "anyOf": [{ "required": ["hex"] }, { "required": ["replay_of"] }] } }
+        ]
+      }
+    },
+    {
+      "if": { "required": ["chain"], "properties": { "chain": { "const": "ethereum" } } },
+      "then": {
+        "properties": { "type": { "enum": ["eip712", "eip191", "raw-digest"] } },
+        "allOf": [
+          { "if": { "properties": { "type": { "const": "eip712" } } }, "then": { "anyOf": [{ "required": ["typed_data"] }, { "required": ["replay_of"] }] } },
+          {
+            "if": { "properties": { "type": { "const": "eip191" } } },
+            "then": { "anyOf": [{ "required": ["replay_of"] }, { "oneOf": [{ "required": ["message"] }, { "required": ["hex"] }] }] }
+          },
+          { "if": { "properties": { "type": { "const": "raw-digest" } } }, "then": { "anyOf": [{ "required": ["hex"] }, { "required": ["replay_of"] }] } }
+        ]
+      }
+    },
+    {
+      "if": { "required": ["chain"], "properties": { "chain": { "const": "solana" } } },
+      "then": {
+        "properties": { "type": { "enum": ["transfer", "message"] } },
+        "allOf": [
+          { "if": { "properties": { "type": { "const": "transfer" } } }, "then": { "anyOf": [{ "required": ["amount"] }, { "required": ["replay_of"] }] } },
+          { "if": { "properties": { "type": { "const": "message" } } }, "then": { "anyOf": [{ "required": ["hex"] }, { "required": ["replay_of"] }] } }
+        ]
+      }
+    },
+    {
+      "if": { "required": ["chain"], "properties": { "chain": { "const": "custody" } } },
+      "then": {
+        "properties": { "type": { "enum": ["withdrawal"] } },
+        "anyOf": [{ "required": ["amount", "asset", "to"] }, { "required": ["replay_of"] }]
+      }
+    }
+  ]
+}

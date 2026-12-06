@@ -1,0 +1,30 @@
+# Latency WAN: nodes spread over a wide-area network. Slower custody refresh (every 5 s) and key
+# rotation once a minute, 80 +/- 20 ms one-way latency and 1% message loss. The latency settings are
+# injected by the networked node (qstate-node) and the performance harness; the security simulator
+# does not model network timing (gap G5) and records them only. 7 nodes, threshold 4.
+
+[network]
+nodes = 7
+threshold = 4
+suite = "mldsa87+slh-shake-256f"
+refresh_interval_ms = 5000
+rotation_every_refreshes = 12
+
+[network.latency]
+mean_ms = 80
+jitter_ms = 20
+loss = 0.01
+
+[workload]
+tx_count = 200
+rate_per_s = 20
+payload_bytes = 512
+
+[adversary]
+strategy = "adaptive-greedy"
+nodes_per_epoch = 1
+compromise_every_epochs = 1
+capabilities = ["read-shares", "read-seed"]
+epochs = 60
+runs = 16
+seed = 1

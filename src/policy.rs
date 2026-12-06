@@ -2,7 +2,8 @@
 //!
 //! No audited, standardized threshold protocol exists for ML-DSA or SLH-DSA (research gap G1), so
 //! qstate never splits a signing key. An account or committee is instead controlled by a [`KeySet`]:
-//! `n` independent hybrid public keys and a threshold `t`. An action is authorized by `t`
+//! `n` independent public keys of one [`SignatureSuite`] (hybrid ML-DSA + SLH-DSA by default) and a
+//! threshold `t`. An action is authorized by `t`
 //! **distinct** members, each producing an ordinary hybrid signature with its own key. No private
 //! key is ever reconstructed or combined. The price is size: `t` full hybrid signatures instead of
 //! one threshold signature.
@@ -38,8 +39,9 @@ use rand_core::TryCryptoRng;
 
 use crate::hash::{ds_message, sha3_256_ds, to_hex};
 use crate::hybrid::{self, HybridSignature};
-use crate::keys::{HybridPublicKey, HybridSecretKey, PUBLIC_KEY_LEN};
+use crate::keys::{HybridPublicKey, HybridSecretKey};
 use crate::ratchet::RotationStatement;
+use crate::suite::SignatureSuite;
 use crate::{Error, Result};
 
 /// Version byte of the [`KeySet`] encoding.
@@ -57,11 +59,15 @@ pub const TRANSITION_CTX: &[u8] = b"qstate/v1/keyset-transition";
 // KeySet
 // ---------------------------------------------------------------------------------------------
 
-/// `t`-of-`n` set of independent hybrid public keys valid for one epoch.
+/// `t`-of-`n` set of independent public keys, valid for one epoch.
 ///
-/// Invariants (checked by [`KeySet::new`] and [`KeySet::from_bytes`]): `1 <= t <= n <= 255`, and
-/// no two members share an ML-DSA-87 verifying key or an SLH-DSA verifying key (two members derived
-/// from one master seed would otherwise count twice). Public data: `Clone`, plain `PartialEq`.
+/// Invariants (checked by [`KeySet::new`] and [`KeySet::from_bytes`]): `1 <= t <= n <= 255`, and no
+/// two members share an ML-DSA verifying key or an SLH-DSA verifying key (two members derived from
+/// one master seed would otherwise count twice; this also catches one seed used under two suites
+/// that share a half). Members normally share one [`SignatureSuite`] ([`KeySet::suite`]); mixed sets
+/// are accepted, as the pre-suite API accepted SHAKE-256f and 256s members together, but such a set is
+/// only as strong as its weakest member's suite ([`KeySet::min_nist_category`]). Each authorization is
+/// verified under its own member's key and suite. Public data: `Clone`, plain `PartialEq`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct KeySet {
     epoch: u64,
@@ -82,7 +88,9 @@ impl KeySet {
         let mut ml_seen: HashSet<&[u8]> = HashSet::with_capacity(n);
         let mut slh_seen: HashSet<&[u8]> = HashSet::with_capacity(n);
         for (i, pk) in members.iter().enumerate() {
-            if !ml_seen.insert(pk.ml_dsa_bytes()) || !slh_seen.insert(pk.slh_dsa_bytes()) {
+            // Absent halves are empty and never collide.
+            let (ml, slh) = (pk.ml_dsa_bytes(), pk.slh_dsa_bytes());
+            if (!ml.is_empty() && !ml_seen.insert(ml)) || (!slh.is_empty() && !slh_seen.insert(slh)) {
                 return Err(Error::Policy(format!(
                     "member {i} reuses an ML-DSA or SLH-DSA verifying key of another member"
                 )));
@@ -93,7 +101,8 @@ impl KeySet {
     }
 
     fn encode(epoch: u64, threshold: u8, members: &[HybridPublicKey]) -> Vec<u8> {
-        let mut out = Vec::with_capacity(KEYSET_HEADER_LEN + members.len() * PUBLIC_KEY_LEN);
+        let body: usize = members.iter().map(|pk| pk.as_bytes().len()).sum();
+        let mut out = Vec::with_capacity(KEYSET_HEADER_LEN + body);
         out.push(KEYSET_VERSION);
         out.extend_from_slice(&epoch.to_le_bytes());
         out.push(threshold);
@@ -104,13 +113,17 @@ impl KeySet {
         out
     }
 
-    /// Canonical encoding: version ‖ epoch (LE64) ‖ t ‖ n ‖ n × encoded hybrid public key.
+    /// Canonical encoding: version ‖ epoch (LE64) ‖ t ‖ n ‖ n × encoded public key. Each member
+    /// encoding starts with its version and suite code, which fix its length
+    /// ([`SignatureSuite::encoded_public_key_len`]); for the default suite this is byte-for-byte the
+    /// pre-suite encoding (`n` × [`crate::keys::PUBLIC_KEY_LEN`] bytes).
     pub fn to_bytes(&self) -> Vec<u8> {
         Self::encode(self.epoch, self.threshold, &self.members)
     }
 
-    /// Strict decoding: exact length, known version, every member key strictly decoded, and the
-    /// [`KeySet::new`] invariants.
+    /// Strict decoding: known version, exactly `n` member keys each strictly decoded (length from its
+    /// own suite code), no trailing bytes, and the [`KeySet::new`] invariants (distinct keys, valid
+    /// threshold).
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.len() < KEYSET_HEADER_LEN {
             return Err(Error::Encoding("key set shorter than header"));
@@ -121,16 +134,23 @@ impl KeySet {
         let epoch = u64::from_le_bytes(bytes[1..9].try_into().expect("8 bytes"));
         let threshold = bytes[9];
         let n = bytes[10] as usize;
-        let expected = KEYSET_HEADER_LEN + n * PUBLIC_KEY_LEN;
-        if bytes.len() != expected {
-            return Err(Error::LengthMismatch { expected, found: bytes.len() });
+        let mut rest = &bytes[KEYSET_HEADER_LEN..];
+        let mut members = Vec::with_capacity(n);
+        for _ in 0..n {
+            if rest.len() < 2 {
+                return Err(Error::Encoding("key set member truncated"));
+            }
+            let len = SignatureSuite::from_code(rest[1])?.encoded_public_key_len();
+            if rest.len() < len {
+                return Err(Error::Encoding("key set member truncated"));
+            }
+            let (member, tail) = rest.split_at(len);
+            members.push(HybridPublicKey::from_bytes(member)?);
+            rest = tail;
         }
-        let members = bytes[KEYSET_HEADER_LEN..]
-            .as_chunks::<PUBLIC_KEY_LEN>()
-            .0
-            .iter()
-            .map(|pk| HybridPublicKey::from_bytes(pk))
-            .collect::<Result<Vec<_>>>()?;
+        if !rest.is_empty() {
+            return Err(Error::Encoding("trailing bytes after key set members"));
+        }
         Self::new(epoch, threshold, members)
     }
 
@@ -142,6 +162,17 @@ impl KeySet {
     /// Number of distinct member authorizations required.
     pub fn threshold(&self) -> u8 {
         self.threshold
+    }
+
+    /// The signature suite of the members, if they all use the same one (`None` for a mixed set).
+    pub fn suite(&self) -> Option<SignatureSuite> {
+        let first = self.members[0].suite();
+        self.members.iter().all(|m| m.suite() == first).then_some(first)
+    }
+
+    /// Lowest NIST category among the members' suites ([`SignatureSuite::nist_category`]).
+    pub fn min_nist_category(&self) -> u8 {
+        self.members.iter().map(|m| m.suite().nist_category()).min().expect("a key set has members")
     }
 
     /// Number of members `n`.
@@ -213,8 +244,8 @@ impl KeySet {
         Ok(Authorization { signer_index, sig })
     }
 
-    /// True iff `auth` is a valid hybrid signature by member `auth.signer_index` on `msg` under this
-    /// key set (both ML-DSA-87 and SLH-DSA verify).
+    /// True iff `auth` is a valid signature by member `auth.signer_index` on `msg` under this key set
+    /// (every half of the key set's suite verifies: both ML-DSA and SLH-DSA for hybrid suites).
     pub fn verify_authorization(&self, msg: &[u8], ctx: &[u8], auth: &Authorization) -> bool {
         match self.member(auth.signer_index) {
             Some(pk) => hybrid::verify(pk, &self.authorization_message(auth.signer_index, msg), ctx, &auth.sig),
@@ -303,6 +334,7 @@ impl fmt::Debug for KeySet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("KeySet")
             .field("epoch", &self.epoch)
+            .field("suite", &self.suite().map_or_else(|| "mixed".to_owned(), |s| s.id()))
             .field("threshold", &self.threshold)
             .field("members", &self.members.len())
             .field("fingerprint", &to_hex(&self.fingerprint))
@@ -314,12 +346,13 @@ impl fmt::Debug for KeySet {
 // Authorization and threshold verification
 // ---------------------------------------------------------------------------------------------
 
-/// One member's approval: a hybrid signature over [`KeySet::authorization_message`].
+/// One member's approval: a signature over [`KeySet::authorization_message`].
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Authorization {
     /// Index of the signing member in the key set.
     pub signer_index: u8,
-    /// Hybrid signature by that member.
+    /// Signature by that member (of the key set's suite).
     pub sig: HybridSignature,
 }
 
@@ -342,10 +375,12 @@ impl Authorization {
 
 /// Successful threshold verification: which members of which key set approved.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ThresholdApproval {
     /// Epoch of the key set that approved.
     pub keyset_epoch: u64,
     /// Fingerprint of the key set that approved.
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_hex::array32"))]
     pub keyset_fingerprint: [u8; 32],
     /// Signer indices that approved, ascending.
     pub signers: Vec<u8>,
@@ -355,8 +390,8 @@ pub struct ThresholdApproval {
 /// version with identical semantics).
 ///
 /// Accepts iff `auths` holds at least `t` authorizations from **distinct** members of `keyset`
-/// and **every** supplied authorization is hybrid-valid on `msg` bound to this key set's epoch and
-/// fingerprint. Strictness (no invalid extras) keeps verdicts canonical; a coordinator that
+/// and **every** supplied authorization is valid (every half of the suite) on `msg` bound to this key
+/// set's epoch and fingerprint. Strictness (no invalid extras) keeps verdicts canonical; a coordinator that
 /// collects signatures filters first with [`KeySet::verify_authorization`].
 ///
 /// Errors: [`Error::ThresholdNotMet`] (fewer than `t` supplied), [`Error::Policy`] (duplicate or
@@ -407,7 +442,9 @@ impl KeySetTransition {
             )));
         }
         for (i, ((st, old), new)) in statements.iter().zip(&current.members).zip(&new_keys).enumerate() {
-            if st.old_fingerprint != old.fingerprint() || st.new_fingerprint != new.fingerprint() || st.params != new.params()
+            if st.old_fingerprint != old.fingerprint()
+                || st.new_fingerprint != new.fingerprint()
+                || st.suite != new.suite()
             {
                 return Err(Error::Policy(format!("rotation statement {i} does not match member {i}")));
             }
@@ -469,6 +506,11 @@ impl KeySetTransition {
     }
 }
 
+#[cfg(feature = "serde")]
+crate::serde_hex::serde_as_hex_encoding!(KeySet, |ks| ks.to_bytes());
+#[cfg(feature = "serde")]
+crate::serde_hex::serde_as_hex_encoding!(KeySetTransition, |t| t.to_bytes());
+
 impl fmt::Debug for KeySetTransition {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("KeySetTransition")
@@ -482,8 +524,9 @@ impl fmt::Debug for KeySetTransition {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keys::{MasterSeed, SlhParams};
+    use crate::keys::{MasterSeed, PUBLIC_KEY_LEN, SlhParams};
     use crate::ratchet::NodeKeyState;
+    use crate::suite::{MlDsaLevel, SlhDsaParams};
 
     const P: SlhParams = SlhParams::Shake256f;
     const CTX: &[u8] = b"qstate-policy-test";
@@ -677,7 +720,9 @@ mod tests {
         let r = rotate_setup(80);
         let tauths: Vec<Authorization> = [1u8, 3, 4]
             .iter()
-            .map(|&i| r.old.authorize_transition(i, r.old_states_pending[i as usize].0.secret_key(), &r.transition).unwrap())
+            .map(|&i| {
+                r.old.authorize_transition(i, r.old_states_pending[i as usize].0.secret_key(), &r.transition).unwrap()
+            })
             .collect();
         let new = r.old.apply_transition(&r.transition, &tauths).unwrap();
         assert_eq!(new, r.new);
@@ -698,9 +743,14 @@ mod tests {
         let r = rotate_setup(90);
         let two: Vec<Authorization> = [0u8, 2]
             .iter()
-            .map(|&i| r.old.authorize_transition(i, r.old_states_pending[i as usize].0.secret_key(), &r.transition).unwrap())
+            .map(|&i| {
+                r.old.authorize_transition(i, r.old_states_pending[i as usize].0.secret_key(), &r.transition).unwrap()
+            })
             .collect();
-        assert_eq!(r.old.apply_transition(&r.transition, &two).unwrap_err(), Error::ThresholdNotMet { need: 3, got: 2 });
+        assert_eq!(
+            r.old.apply_transition(&r.transition, &two).unwrap_err(),
+            Error::ThresholdNotMet { need: 3, got: 2 }
+        );
         // A compromised node signing three times is still one signer.
         let s0 = r.old_states_pending[0].0.secret_key();
         let triple: Vec<Authorization> =
@@ -711,9 +761,8 @@ mod tests {
         let new_signed: Vec<Authorization> = [0u8, 1, 2]
             .iter()
             .map(|&i| {
-                let (evolved, _) = NodeKeyState::new(MasterSeed::from_bytes(&mut [90 + i; 32]), 0, P)
-                    .evolve(&[90, 0xEE])
-                    .unwrap();
+                let (evolved, _) =
+                    NodeKeyState::new(MasterSeed::from_bytes(&mut [90 + i; 32]), 0, P).evolve(&[90, 0xEE]).unwrap();
                 assert_eq!(evolved.public_key(), r.old_states_pending[i as usize].1.next_public_key());
                 let msg = r.old.authorization_message(i, &r.transition.signing_message());
                 Authorization { signer_index: i, sig: evolved.sign(&msg, TRANSITION_CTX).unwrap() }
@@ -733,7 +782,9 @@ mod tests {
         let r = rotate_setup(100);
         let tauths: Vec<Authorization> = [0u8, 1, 2]
             .iter()
-            .map(|&i| r.old.authorize_transition(i, r.old_states_pending[i as usize].0.secret_key(), &r.transition).unwrap())
+            .map(|&i| {
+                r.old.authorize_transition(i, r.old_states_pending[i as usize].0.secret_key(), &r.transition).unwrap()
+            })
             .collect();
         let new = r.old.apply_transition(&r.transition, &tauths).unwrap();
         // Authorizations made under the old key set (epoch 0) are not valid under the new one.
@@ -746,16 +797,22 @@ mod tests {
         let forged: Vec<Authorization> = (0u8..3)
             .map(|i| Authorization {
                 signer_index: i,
-                sig: hybrid::sign(r.old_states_pending[i as usize].0.secret_key(), &new.authorization_message(i, MSG), CTX)
-                    .unwrap(),
+                sig: hybrid::sign(
+                    r.old_states_pending[i as usize].0.secret_key(),
+                    &new.authorization_message(i, MSG),
+                    CTX,
+                )
+                .unwrap(),
             })
             .collect();
         assert!(verify_threshold(&new, MSG, CTX, &forged).is_err());
         // Nodes commit (old keys erased) and the new keys authorize.
         let committed: Vec<NodeKeyState> =
             r.old_states_pending.into_iter().map(|(s, p)| s.commit(p).unwrap()).collect();
-        let fresh: Vec<Authorization> =
-            [2u8, 3, 4].iter().map(|&i| new.authorize(i, committed[i as usize].secret_key(), MSG, CTX).unwrap()).collect();
+        let fresh: Vec<Authorization> = [2u8, 3, 4]
+            .iter()
+            .map(|&i| new.authorize(i, committed[i as usize].secret_key(), MSG, CTX).unwrap())
+            .collect();
         assert_eq!(verify_threshold(&new, MSG, CTX, &fresh).unwrap().keyset_epoch, 1);
     }
 
@@ -774,7 +831,8 @@ mod tests {
         // Signatures on the transition message under the wrong FIPS context do not count.
         let wrong_ctx = auths(&ks0, &sks, &[0, 1], &t.signing_message());
         assert!(ks0.apply_transition(&t, &wrong_ctx).is_err());
-        let ta: Vec<Authorization> = [0u8, 1].iter().map(|&i| ks0.authorize_transition(i, &sks[i as usize], &t).unwrap()).collect();
+        let ta: Vec<Authorization> =
+            [0u8, 1].iter().map(|&i| ks0.authorize_transition(i, &sks[i as usize], &t).unwrap()).collect();
         let ks1 = ks0.apply_transition(&t, &ta).unwrap();
         let old0 = ks0.authorize(0, &sks[0], MSG, CTX).unwrap();
         assert!(!ks1.verify_authorization(MSG, CTX, &old0));
@@ -793,5 +851,60 @@ mod tests {
         st.swap(0, 1);
         assert!(KeySetTransition::from_rotations(&ks, &st, new_keys.clone()).is_err());
         assert!(KeySetTransition::from_rotations(&ks, &st[..2], new_keys[..2].to_vec()).is_err());
+    }
+
+    #[test]
+    fn single_algorithm_and_mixed_key_sets() {
+        let ml = SignatureSuite::MlDsaOnly(MlDsaLevel::MlDsa44);
+        let slh = SignatureSuite::SlhDsaOnly(SlhDsaParams::Sha2_128f);
+        for suite in [ml, slh] {
+            let sks: Vec<HybridSecretKey> = (0..3)
+                .map(|i| HybridSecretKey::from_seed(&MasterSeed::from_bytes(&mut [160 + i; 32]), suite))
+                .collect();
+            // Empty (absent) halves never count as reused keys.
+            let ks = keyset(2, 2, &sks);
+            assert_eq!(ks.suite(), Some(suite));
+            let bytes = ks.to_bytes();
+            assert_eq!(bytes.len(), KEYSET_HEADER_LEN + 3 * suite.encoded_public_key_len());
+            assert_eq!(KeySet::from_bytes(&bytes).unwrap(), ks);
+            assert!(KeySet::from_bytes(&bytes[..bytes.len() - 1]).is_err());
+            let a = auths(&ks, &sks, &[0, 2], MSG);
+            assert_eq!(verify_threshold(&ks, MSG, CTX, &a).unwrap().signers, vec![0, 2]);
+            assert!(verify_threshold(&ks, MSG, CTX, &a[..1]).is_err());
+            // The same seed under the same suite is still a duplicate.
+            let mut dup: Vec<_> = ks.members().to_vec();
+            dup.push(dup[0].clone());
+            assert!(matches!(KeySet::new(0, 2, dup), Err(Error::Policy(_))));
+        }
+        // Mixed key sets are accepted (as SHAKE-256f + 256s sets were before suites), report no single
+        // suite and the weakest category, decode from their self-delimiting encoding, and verify each
+        // authorization under its own member's suite.
+        let a = HybridSecretKey::from_seed(&MasterSeed::from_bytes(&mut [170; 32]), ml);
+        let b = HybridSecretKey::from_seed(&MasterSeed::from_bytes(&mut [171; 32]), slh);
+        let c = key(172);
+        let mixed_keys = [c, a, b];
+        let mixed = keyset(0, 2, &mixed_keys);
+        assert_eq!(mixed.suite(), None);
+        assert_eq!(mixed.min_nist_category(), 1);
+        assert_eq!(KeySet::from_bytes(&mixed.to_bytes()).unwrap(), mixed);
+        let a2 = auths(&mixed, &mixed_keys, &[1, 2], MSG);
+        assert_eq!(verify_threshold(&mixed, MSG, CTX, &a2).unwrap().signers, vec![1, 2]);
+        // One seed under two suites that share the ML-DSA-87 half is a duplicate member.
+        let ml87 = HybridSecretKey::from_seed(
+            &MasterSeed::from_bytes(&mut [172; 32]),
+            SignatureSuite::MlDsaOnly(MlDsaLevel::MlDsa87),
+        );
+        assert!(matches!(
+            KeySet::new(0, 1, vec![mixed_keys[0].public_key().clone(), ml87.public_key().clone()]),
+            Err(Error::Policy(m)) if m.contains("reuses")
+        ));
+        // An authorization of another suite never counts for a member, even with a shared key half.
+        let ks = KeySet::new(0, 1, vec![mixed_keys[0].public_key().clone()]).unwrap();
+        let foreign = Authorization {
+            signer_index: 0,
+            sig: hybrid::sign(&ml87, &ks.authorization_message(0, MSG), CTX).unwrap(),
+        };
+        assert!(!ks.verify_authorization(MSG, CTX, &foreign));
+        assert!(verify_threshold(&ks, MSG, CTX, &[foreign]).is_err());
     }
 }

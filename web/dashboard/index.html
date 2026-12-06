@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>qstate lab dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/dashboard/style.css">
+<script src="/dashboard/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the dashboard</a>
+
+<header class="top">
+  <div class="brand">
+    <h1>qstate lab</h1>
+    <span class="pill" id="mode-pill">connecting</span>
+  </div>
+  <p class="notice">
+    <strong>Experimental research software. Not audited. Not production-certified.</strong>
+    This page shows public data only: node ids, epochs, key fingerprints, counts and timings. No seed, share,
+    salt or signing key is ever sent to it. Adversary results are a
+    <em>simulated operational attack (classical simulation; no quantum cryptanalysis performed)</em>.
+  </p>
+  <div class="controls">
+    <span class="pill" id="conn" role="status" aria-live="polite"><span class="st st-neutral"><span class="ico" aria-hidden="true">&#9675;</span>connecting</span></span>
+    <label class="small">Theme
+      <select id="theme" aria-label="Color theme">
+        <option value="auto">auto</option>
+        <option value="light">light</option>
+        <option value="dark">dark</option>
+      </select>
+    </label>
+  </div>
+</header>
+
+<section class="summary" aria-labelledby="summary-h">
+  <h2 id="summary-h" class="vh">Network summary</h2>
+  <div class="tiles" id="summary-tiles"></div>
+</section>
+
+<div class="layout" id="main">
+  <div class="col">
+
+    <section class="card" id="nodes-panel" aria-labelledby="nodes-h">
+      <header>
+        <h2 id="nodes-h">Nodes</h2>
+        <span class="small muted" id="nodes-meta"></span>
+      </header>
+      <p class="sub">Each node holds its own evolving key (layer A) and custody shares of every member's seed (layer B).
+        Fingerprints are hashes of public keys. "Last activity" is the newest public event that names the node.</p>
+      <div class="nodes" id="node-grid" aria-live="off"></div>
+      <p class="msg" id="nodes-msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="tx-panel" aria-labelledby="tx-h">
+      <header>
+        <h2 id="tx-h">Transactions, throughput and latency</h2>
+        <span class="small muted" id="tx-meta"></span>
+      </header>
+      <div class="filters" role="group" aria-label="Chart time range">
+        <label>Time range
+          <select id="range">
+            <option value="60000">last 1 min</option>
+            <option value="300000" selected>last 5 min</option>
+            <option value="900000">last 15 min</option>
+            <option value="3600000">last 60 min</option>
+          </select>
+        </label>
+        <span class="muted" id="range-note"></span>
+      </div>
+      <h3>Authorization outcomes</h3>
+      <div id="outcomes"></div>
+      <div class="charts2">
+        <div>
+          <p class="chart-title">Authorized transactions per second</p>
+          <p class="chart-sub" id="thr-sub">Counted from <code>tx</code> events per time bin.</p>
+          <div class="chart" id="chart-thr"></div>
+        </div>
+        <div>
+          <p class="chart-title">End-to-end authorization latency (ms)</p>
+          <p class="chart-sub">Nearest-rank p50 / p95 / p99 of authorized transactions in each time bin.</p>
+          <div class="chart" id="chart-lat"></div>
+        </div>
+      </div>
+      <h3>Server summaries (all recorded samples)</h3>
+      <div class="tiles" id="lat-tiles"></div>
+      <h3>Recent transactions</h3>
+      <div class="tbl-wrap" id="tx-table"></div>
+      <p class="msg" id="tx-msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="bytes-panel" aria-labelledby="bytes-h">
+      <header>
+        <h2 id="bytes-h">Bytes on the wire</h2>
+        <span class="small muted" id="bytes-meta"></span>
+      </header>
+      <p class="sub">JSON request + response bodies of the internal API, counted at the serialization layer (HTTP headers
+        excluded), by protocol category. Rates are differences between polls of <code>/api/v1/metrics</code>; the
+        <code>control</code> category includes the stats queries this page makes when it polls. Rates start when this page
+        opens (earlier traffic is in the totals).</p>
+      <div class="tiles" id="bytes-tiles"></div>
+      <p class="chart-title">Bytes per second by category <span id="bytes-unit"></span></p>
+      <div class="chart" id="chart-bytes"></div>
+    </section>
+
+    <section class="card" id="adv-panel" aria-labelledby="adv-h">
+      <header>
+        <h2 id="adv-h">Simulated adversary</h2>
+        <span class="small muted" id="adv-meta"></span>
+      </header>
+      <p class="honesty"><span class="ico" aria-hidden="true">&#9888;</span><span><strong>Label:</strong>
+        <span id="adv-label">simulated operational attack (classical simulation; no quantum cryptanalysis performed)</span>.
+        Nothing here attacks ML-DSA or SLH-DSA themselves; the adversary reads node memory and reports what that lets
+        it do under the protocol's rules.</span></p>
+      <p class="sub" id="adv-evidence"></p>
+      <div class="tiles" id="adv-tiles"></div>
+      <div class="two">
+        <div>
+          <h3>Compromised nodes per key epoch</h3>
+          <div id="adv-matrix"></div>
+        </div>
+        <div>
+          <h3>What the captured material allows now</h3>
+          <div id="adv-assess"></div>
+        </div>
+      </div>
+      <h3>Effective compromise windows (signing capability until the next rotation)</h3>
+      <p class="chart-sub">A window opens when the adversary first holds <var>t</var> current signing keys and closes at
+        the next key-set rotation. Custody refresh alone does not close it (DESIGN.md, Finding 1).</p>
+      <div class="chart" id="chart-windows"></div>
+      <div class="row">
+        <label class="small">Capabilities for manual compromises
+          <span class="checks" id="cap-manual"></span>
+        </label>
+        <button type="button" id="adv-reset">Reset adversary</button>
+      </div>
+      <p class="msg" id="adv-msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="sim-panel" aria-labelledby="sim-h">
+      <header>
+        <h2 id="sim-h">Simulation: compromise window vs refresh interval</h2>
+        <span class="small muted" id="sim-meta"></span>
+      </header>
+      <p class="honesty"><span class="ico" aria-hidden="true">&#9888;</span><span><strong>Label:</strong>
+        simulated operational attack (classical simulation; no quantum cryptanalysis performed). Runs
+        <code>qstate-eval security</code> through <code>POST /api/v1/sim/run</code> on the live network's shape.</span></p>
+      <form id="sim-form" novalidate>
+        <div class="fields fields4">
+          <label class="f wide"><span class="l">Refresh intervals to sweep (ms, comma separated; empty = r/4 &hellip; 8r and never)</span>
+            <input type="text" name="refresh_sweep_ms" placeholder="e.g. 250, 500, 1000, 2000, 4000, 0" inputmode="numeric"></label>
+          <label class="f"><span class="l">Rotation every (refreshes)</span><input type="number" name="rotation_every_refreshes" min="0"></label>
+          <label class="f"><span class="l">Strategy</span>
+            <select name="strategy">
+              <option>adaptive-greedy</option><option>random</option><option>sliding-window</option>
+              <option>fixed</option><option>targeted</option>
+            </select></label>
+          <label class="f"><span class="l">Nodes compromised per action</span><input type="number" name="nodes_per_epoch" min="1" value="1"></label>
+          <label class="f"><span class="l">Act every (epochs)</span><input type="number" name="compromise_every_epochs" min="1" value="1"></label>
+          <label class="f"><span class="l">Simulated epochs per run</span><input type="number" name="epochs" min="1" value="40"></label>
+          <label class="f"><span class="l">Runs per interval</span><input type="number" name="runs" min="1" value="16"></label>
+          <label class="f"><span class="l">Seed</span><input type="number" name="seed" min="0" value="1"></label>
+          <div class="f wide"><span class="l muted small">Capabilities</span>
+            <span class="checks" id="sim-caps"></span></div>
+          <label class="f wide checks"><span><input type="checkbox" name="only_window" checked>
+            Only the compromise-window check (fast); untick for the whole security suite</span></label>
+        </div>
+        <div class="row"><button type="submit" class="primary" id="sim-run">Run simulation</button>
+          <span class="small muted" id="sim-status" role="status" aria-live="polite"></span></div>
+      </form>
+      <p class="msg" id="sim-msg" role="status" aria-live="polite"></p>
+      <div id="sim-result"></div>
+    </section>
+
+    <section class="card" id="bench-panel" aria-labelledby="bench-h">
+      <header>
+        <h2 id="bench-h">Comparative benchmarks</h2>
+        <label class="small">Run <select id="bench-run-select"></select></label>
+      </header>
+      <p class="sub">Read from a qstate-eval report (<code>/api/v1/reports/{id}.json</code>). Numbers are what that run
+        measured on its machine; nothing is typed in by hand.</p>
+      <p class="honesty"><span class="ico" aria-hidden="true">&#9888;</span><span><strong>Label:</strong>
+        simulated operational attack (classical simulation; no quantum cryptanalysis performed). Applies to the
+        security-performance tradeoff table, whose signing and custody columns come from the adversary simulator.</span></p>
+      <div id="bench-body"></div>
+      <form id="bench-form" novalidate>
+        <fieldset>
+          <legend>Start a benchmark run (<code>POST /api/v1/bench/run</code>)</legend>
+          <div class="fields fields4">
+            <label class="f"><span class="l">Kind</span>
+              <select name="kind">
+                <option value="bench">bench</option>
+                <option value="network">network</option>
+                <option value="tradeoff">tradeoff</option>
+                <option value="all">all</option>
+              </select></label>
+            <label class="f"><span class="l">Iterations</span><input type="number" name="iterations" min="1" value="30"></label>
+            <label class="f"><span class="l">Warm-up</span><input type="number" name="warmup" min="0" value="3"></label>
+            <label class="f"><span class="l">Thread counts</span><input type="text" name="threads" value="1, 2, 4"></label>
+            <label class="f wide"><span class="l">Extra suites to compare (comma separated, optional)</span>
+              <input type="text" name="compare_suites" placeholder="e.g. mldsa44, mldsa65, slh-shake-128f"></label>
+          </div>
+          <p class="hint"><strong>bench</strong>: sign / verify static vs evolving keys, authorization static vs t-of-n, multicore
+            scaling, refresh vs n. <strong>network</strong>: an in-process lab end to end. <strong>tradeoff</strong>: compromise window vs
+            refresh overhead. <strong>all</strong>: the security suite and every section.
+            The run starts a separate qstate-eval process on this machine and competes with the lab for CPU.
+            With the hybrid default suite (SLH-DSA signing about 100 ms) a bench run takes minutes.</p>
+          <div class="row"><button type="submit" class="primary" id="bench-run">Start benchmark</button>
+            <span class="small muted" id="bench-status" role="status" aria-live="polite"></span></div>
+        </fieldset>
+      </form>
+      <p class="msg" id="bench-msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="reports-panel" aria-labelledby="reports-h">
+      <header>
+        <h2 id="reports-h">Reports</h2>
+        <span class="small muted" id="reports-meta"></span>
+      </header>
+      <p class="sub">Every report carries machine info, git commit, crate versions, the exact configuration and command,
+        timestamps and the raw samples behind each summary. Downloads come straight from the reports directory.</p>
+      <ul class="jobs" id="jobs"></ul>
+      <div class="tbl-wrap" id="reports-table"></div>
+    </section>
+  </div>
+
+  <aside class="col" aria-label="Controls and live events">
+    <section class="card" id="params-panel" aria-labelledby="params-h">
+      <header><h2 id="params-h">Parameters</h2><span class="small muted" id="params-meta"></span></header>
+      <form id="params-form" novalidate>
+        <fieldset>
+          <legend>Committee (needs a reset)</legend>
+          <div class="fields">
+            <label class="f"><span class="l">Nodes <var>n</var></span><input type="number" name="network.nodes" min="1" max="128"></label>
+            <label class="f"><span class="l">Threshold <var>t</var></span><input type="number" name="network.threshold" min="1"></label>
+            <label class="f"><span class="l">ML-DSA level</span>
+              <select name="suite.mldsa">
+                <option value="">none</option><option value="44">ML-DSA-44</option>
+                <option value="65">ML-DSA-65</option><option value="87">ML-DSA-87</option>
+              </select></label>
+            <label class="f"><span class="l">SLH-DSA parameter set</span>
+              <select name="suite.slh" id="slh-select"><option value="">none</option></select></label>
+          </div>
+          <p class="hint" id="suite-hint"></p>
+        </fieldset>
+        <fieldset>
+          <legend>Protocol cadence (live)</legend>
+          <div class="fields">
+            <label class="f"><span class="l">Refresh interval (ms, 0 = manual)</span><input type="number" name="network.refresh_interval_ms" min="0" step="50"></label>
+            <label class="f"><span class="l">Rotation every (refreshes, 0 = never)</span><input type="number" name="network.rotation_every_refreshes" min="0"></label>
+            <label class="f wide"><span class="l">Signing fan-out</span>
+              <select name="network.sign_fanout">
+                <option value="all">all alive nodes, keep the first t valid</option>
+                <option value="threshold">exactly t nodes, round robin</option>
+              </select></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Network simulation (live)</legend>
+          <div class="fields">
+            <label class="f"><span class="l">Latency mean (ms per leg)</span><input type="number" name="latency.mean_ms" min="0" max="60000" step="1"></label>
+            <label class="f"><span class="l">Jitter (&plusmn; ms)</span><input type="number" name="latency.jitter_ms" min="0" max="60000" step="1"></label>
+            <label class="f"><span class="l">Loss probability</span><input type="number" name="latency.loss" min="0" max="0.9" step="0.01"></label>
+            <label class="f"><span class="l">Max attempts</span><input type="number" name="latency.max_attempts" min="1" max="100"></label>
+          </div>
+          <p class="hint">Injected delays use the OS timer, so short delays round up to its tick (about 15.6 ms on Windows).</p>
+        </fieldset>
+        <fieldset>
+          <legend>Adversary schedule (live, simulated)</legend>
+          <div class="fields">
+            <label class="f"><span class="l">Compromise every (refreshes, 0 = off)</span><input type="number" name="adversary.auto_every_refreshes" min="0"></label>
+            <label class="f"><span class="l">Nodes per compromise</span><input type="number" name="adversary.nodes_per_compromise" min="1"></label>
+            <label class="f"><span class="l">Strategy</span>
+              <select name="adversary.strategy">
+                <option value="random">random</option><option value="sliding-window">sliding-window</option><option value="fixed">fixed</option>
+              </select></label>
+            <label class="f"><span class="l">Fixed targets (node ids)</span><input type="text" name="adversary.fixed_nodes" placeholder="e.g. 1, 2"></label>
+            <label class="f"><span class="l">Seed</span><input type="number" name="adversary.seed" min="0"></label>
+            <label class="f checks"><span><input type="checkbox" name="adversary.prove_with_signatures"> Prove with forged signatures (lab)</span></label>
+            <div class="f wide"><span class="l muted small">Capabilities</span><span class="checks" id="cap-auto"></span></div>
+          </div>
+        </fieldset>
+        <div class="row">
+          <button type="button" class="primary" id="apply-live">Apply live settings</button>
+          <button type="button" id="apply-reset">Reset network with these settings</button>
+          <button type="button" id="params-reload">Reload</button>
+        </div>
+        <p class="hint">Resources (worker threads, CPU and memory limits) are set at launch: <code>--worker-threads</code>,
+          or <code>cpus</code> / <code>mem_limit</code> in <code>deploy/.env</code>. They are recorded with every result.</p>
+        <p class="msg" id="params-msg" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="card" id="actions-panel" aria-labelledby="actions-h">
+      <header><h2 id="actions-h">Workload and actions</h2></header>
+      <form id="workload-form" novalidate>
+        <fieldset>
+          <legend>Synthetic workload</legend>
+          <div class="fields">
+            <label class="f"><span class="l">Transactions</span><input type="number" name="count" min="1" value="100"></label>
+            <label class="f"><span class="l">Rate (tx/s, 0 = unthrottled)</span><input type="number" name="rate_per_s" min="0" step="0.5" value="5"></label>
+            <label class="f"><span class="l">Payload</span>
+              <select name="payload"><option value="transfer">transfer</option><option value="data">data</option></select></label>
+            <label class="f"><span class="l">Data payload bytes</span><input type="number" name="payload_bytes" min="0" max="65536" value="256"></label>
+            <label class="f"><span class="l">Source</span>
+              <select name="source"><option value="synthetic">synthetic</option><option value="uploaded">uploaded file</option></select></label>
+            <label class="f"><span class="l">Upload JSONL</span><input type="file" name="file" accept=".jsonl,.json,.txt,application/json"></label>
+          </div>
+          <div class="row">
+            <button type="submit" class="primary" id="wl-start">Start workload</button>
+            <button type="button" id="wl-stop">Stop</button>
+          </div>
+          <p class="small muted" id="wl-status" role="status" aria-live="polite"></p>
+        </fieldset>
+      </form>
+      <div class="row">
+        <button type="button" id="act-refresh">Refresh now</button>
+        <button type="button" id="act-rotate">Rotate key set now</button>
+        <button type="button" id="act-tx">Submit one transfer</button>
+      </div>
+      <p class="msg" id="actions-msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="feed-panel" aria-labelledby="feed-h">
+      <header><h2 id="feed-h">Live events</h2><span class="small muted" id="feed-meta"></span></header>
+      <div class="filters" role="group" aria-label="Event filters">
+        <span class="checks" id="feed-filters"></span>
+        <button type="button" class="small" id="feed-pause" aria-pressed="false">Pause</button>
+      </div>
+      <ol class="feed" id="feed" role="log" aria-live="off" aria-label="Public events, newest first"></ol>
+    </section>
+  </aside>
+</div>
+
+<footer class="foot">
+  <p>API (OpenAPI 3.1, every route): <a href="/api/v1/openapi.yaml"><code>/api/v1/openapi.yaml</code></a></p>
+  <ul>
+    <li><a href="/api/v1/network">network</a></li>
+    <li><a href="/api/v1/nodes">nodes</a></li>
+    <li><a href="/api/v1/epochs">epochs</a></li>
+    <li><a href="/api/v1/ledger">ledger</a></li>
+    <li><a href="/api/v1/metrics">metrics</a></li>
+    <li><a href="/api/v1/metrics/samples">raw samples</a></li>
+    <li><a href="/api/v1/adversary">adversary</a></li>
+    <li><a href="/api/v1/reports">reports</a></li>
+    <li><a href="/api/v1/events?replay=50">events (SSE)</a></li>
+  </ul>
+  <noscript><p>The live dashboard needs JavaScript; every number it shows is also available from the API links above.</p></noscript>
+</footer>
+</body>
+</html>

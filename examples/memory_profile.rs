@@ -24,8 +24,8 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use qstate::chain::{Ledger, Payload, SignedTransaction, Transaction};
 use qstate::hybrid::{self, HybridSignature};
 use qstate::keys::{
-    HybridPublicKey, HybridSecretKey, MasterSeed, ML_DSA_87_SIG_LEN, ML_DSA_87_VK_LEN, PUBLIC_KEY_LEN,
-    SLH_256_VK_LEN, SlhParams,
+    HybridPublicKey, HybridSecretKey, ML_DSA_87_SIG_LEN, ML_DSA_87_VK_LEN, MasterSeed, PUBLIC_KEY_LEN, SLH_256_VK_LEN,
+    SlhParams,
 };
 use qstate::policy::{self, KeySet, KeySetTransition};
 use qstate::proactive::{Committee, ZeroPolyDealing};
@@ -151,8 +151,11 @@ fn main() -> qstate::Result<()> {
     let stx = SignedTransaction::sign(tx.clone(), &ks, &signers)?;
     let pending: Vec<_> = nodes.iter().map(|n| n.prepare_evolve(&[7; 32])).collect::<qstate::Result<_>>()?;
     let statements: Vec<_> = pending.iter().map(|p| *p.statement()).collect();
-    let transition =
-        KeySetTransition::from_rotations(&ks, &statements, pending.iter().map(|p| p.next_public_key().clone()).collect())?;
+    let transition = KeySetTransition::from_rotations(
+        &ks,
+        &statements,
+        pending.iter().map(|p| p.next_public_key().clone()).collect(),
+    )?;
     let rotate = Transaction { nonce: 1, payload: Payload::RotateKeySet(transition.clone()), ..tx.clone() };
     let rotate_stx = SignedTransaction::sign(rotate.clone(), &ks, &signers)?;
 
@@ -160,7 +163,10 @@ fn main() -> qstate::Result<()> {
     println!("\n== Encoded sizes (measured from real objects unless marked as a type size)");
     size("ML-DSA-87 verifying key", ML_DSA_87_VK_LEN);
     size("ML-DSA-87 signature", sig_f.ml_dsa.len());
-    size("ML-DSA-87 expanded signing key (FIPS 204 skEncode, type size)", size_of::<ml_dsa::ExpandedSigningKeyBytes<ml_dsa::MlDsa87>>());
+    size(
+        "ML-DSA-87 expanded signing key (FIPS 204 skEncode, type size)",
+        size_of::<ml_dsa::ExpandedSigningKeyBytes<ml_dsa::MlDsa87>>(),
+    );
     size("SLH-DSA-SHAKE-256f/256s verifying key", SLH_256_VK_LEN);
     size("SLH-DSA-SHAKE-256f signature", sig_f.slh_dsa.len());
     size("SLH-DSA-SHAKE-256s signature", sig_s.slh_dsa.len());
@@ -196,8 +202,14 @@ fn main() -> qstate::Result<()> {
     size("ml_dsa::SigningKey<MlDsa87>", size_of::<ml_dsa::SigningKey<ml_dsa::MlDsa87>>());
     size("ml_dsa::VerifyingKey<MlDsa87>", size_of::<ml_dsa::VerifyingKey<ml_dsa::MlDsa87>>());
     size("slh_dsa::SigningKey<Shake256f>", size_of::<slh_dsa::SigningKey<slh_dsa::Shake256f>>());
-    size("slh_dsa::Signature<Shake256f> (built on the stack when signing)", size_of::<slh_dsa::Signature<slh_dsa::Shake256f>>());
-    size("slh_dsa::Signature<Shake256s> (built on the stack when signing)", size_of::<slh_dsa::Signature<slh_dsa::Shake256s>>());
+    size(
+        "slh_dsa::Signature<Shake256f> (built on the stack when signing)",
+        size_of::<slh_dsa::Signature<slh_dsa::Shake256f>>(),
+    );
+    size(
+        "slh_dsa::Signature<Shake256s> (built on the stack when signing)",
+        size_of::<slh_dsa::Signature<slh_dsa::Shake256s>>(),
+    );
 
     println!("\n== Heap: {:<52} {:>10} {:>10} {:>7}", "operation", "retained", "peak", "allocs");
     for (params, tag) in [(SlhParams::Shake256f, 30u8), (SlhParams::Shake256s, 31)] {
@@ -223,11 +235,13 @@ fn main() -> qstate::Result<()> {
         row(&format!("ratchet evolve (old state erased), {name}"), &h);
         drop(next);
     }
-    let (ks2, h) = measure(|| KeySet::new(0, 3, nodes.iter().map(|n| n.public_key().clone()).collect()).expect("keyset"));
+    let (ks2, h) =
+        measure(|| KeySet::new(0, 3, nodes.iter().map(|n| n.public_key().clone()).collect()).expect("keyset"));
     row("key set 3-of-5 (5 public keys cloned)", &h);
     drop(ks2);
     let sighash = stx.tx.sighash();
-    let (_, h) = measure(|| policy::verify_threshold(&ks, &sighash, qstate::chain::CHAIN_TX_CTX, &stx.auths).expect("ok"));
+    let (_, h) =
+        measure(|| policy::verify_threshold(&ks, &sighash, qstate::chain::CHAIN_TX_CTX, &stx.auths).expect("ok"));
     row("threshold verify 3-of-5, sequential", &h);
     let (_, h) = measure(|| ledger.validate(&stx).expect("valid"));
     row("ledger validate signed transfer 3-of-5 (rayon)", &h);
@@ -252,7 +266,11 @@ fn main() -> qstate::Result<()> {
     let big_from = KeySet::new(0, 1, vec![random_members[0].clone()])?;
     let big = KeySetTransition::new(&big_from, 128, random_members)?;
     let hostile = SignedTransaction::new(
-        Transaction { account: qstate::chain::AccountId([0xEE; 32]), payload: Payload::RotateKeySet(big), ..tx.clone() },
+        Transaction {
+            account: qstate::chain::AccountId([0xEE; 32]),
+            payload: Payload::RotateKeySet(big),
+            ..tx.clone()
+        },
         Vec::new(),
     )
     .to_bytes();
