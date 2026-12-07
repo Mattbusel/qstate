@@ -48,6 +48,7 @@ seed adapter_message_decode typed 002 scripts/workloads/typed.json
 seed adapter_message_decode short 001 $'\x80\x01'
 seed rest_body_decode config 000 '{"network":{"nodes":7,"threshold":4,"refresh_interval_ms":500},"latency":{"mean_ms":20}}'
 seed rest_body_decode start 001 '{"source":"synthetic","count":10,"rate_per_s":5,"payload":"data","payload_bytes":64}'
+seed rest_body_decode start_float_roundtrip 001 '{"source":"synthetic","count":43,"rate_per_s":9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999996}'
 seed rest_body_decode item 002 '{"type":"data","hex":"00ff10"}'
 seed rest_body_decode hex 003 '00ff10Ab'
 seed suite_serde_decode id 000 'mldsa87+slh-shake-256f'
