@@ -1,0 +1,16 @@
+{
+  "drips": {
+    "ethereum": {
+      "ownedBy": "0x5f2dAbA9EA8B95d86195412A24F3Ab0168791696"
+    },
+    "optimism": {
+      "ownedBy": "0x5f2dAbA9EA8B95d86195412A24F3Ab0168791696"
+    },
+    "filecoin": {
+      "ownedBy": "0x5f2dAbA9EA8B95d86195412A24F3Ab0168791696"
+    },
+    "metis": {
+      "ownedBy": "0x5f2dAbA9EA8B95d86195412A24F3Ab0168791696"
+    }
+  }
+}
