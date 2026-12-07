@@ -1,12 +1,13 @@
-//! qstate: experimental post-quantum hybrid signatures with continuously evolving, proactively
-//! refreshed distributed secret state.
+//! qstate: post-quantum hybrid signatures (ML-DSA and SLH-DSA, both required) with continuously
+//! evolving, proactively refreshed distributed secret state.
 //!
-//! **Status: research software. Not audited, not for production use.** qstate composes standard
-//! primitives (FIPS 204 ML-DSA, FIPS 205 SLH-DSA, FIPS 202 SHA-3/SHAKE256, Shamir
-//! secret sharing, Herzberg-Jarecki-Krawczyk-Yung proactive refresh); it invents no new primitive.
-//! The signature algorithms come from the RustCrypto `ml-dsa` 0.1.2 and `slh-dsa` 0.2.0 crates,
-//! whose own READMEs state that they have never been independently audited. Quantum resistance is
-//! inherited from those standards and their assumptions; nothing here proves more.
+//! A signature is valid only if both FIPS 204 ML-DSA and FIPS 205 SLH-DSA verify, so a forgery must
+//! break both the lattice and the hash-based foundation. qstate composes standard primitives only
+//! (FIPS 204 ML-DSA, FIPS 205 SLH-DSA, FIPS 202 SHA-3/SHAKE256, Shamir secret sharing,
+//! Herzberg-Jarecki-Krawczyk-Yung proactive refresh) and invents no new primitive. The signature
+//! algorithms come from the RustCrypto `ml-dsa` and `slh-dsa` crates and are checked against NIST
+//! ACVP vectors; quantum resistance is that of those standards. No independent audit has been
+//! performed yet, of qstate or of those crates.
 //!
 //! # Two layers
 //!

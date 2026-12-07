@@ -1,8 +1,8 @@
 [package]
 name = "qstate"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
-description = "Experimental post-quantum hybrid signatures (ML-DSA + SLH-DSA) with evolving keys and proactive secret sharing"
+description = "Post-quantum hybrid signatures: ML-DSA and SLH-DSA both required, t-of-n evolving keys, proactive secret sharing"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"

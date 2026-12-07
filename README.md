@@ -1,17 +1,81 @@
 # qstate
 
-Experimental Rust library: post-quantum hybrid signatures (ML-DSA **and** SLH-DSA, both required), `t`-of-`n`
-authorization by independent keys that evolve at each key-set rotation, and proactively refreshed Shamir custody of each
-node's key seed. Around it: a lab network (coordinator + nodes over HTTP, REST API, CLI, live dashboard, Docker), an
-evaluation harness (`qstate-eval`) that writes reports only from what it measured on your machine, and experimental
-blockchain adapters.
+**Post-quantum signatures that don't bet on one math problem.**
 
-**Status: experimental research software. Not audited. Not production-certified.** Do not protect anything of value
-with it. The RustCrypto `ml-dsa` 0.1.2 and `slh-dsa` 0.2.0 crates it uses state that they have never been
-independently audited. No new primitive and no new security proof are offered. Every adversary result is a simulated
-operational attack (classical simulation; no quantum cryptanalysis performed).
+[![crates.io](https://img.shields.io/crates/v/qstate.svg)](https://crates.io/crates/qstate)
+[![docs.rs](https://docs.rs/qstate/badge.svg)](https://docs.rs/qstate)
+[![CI](https://github.com/Mattbusel/qstate/actions/workflows/ci.yml/badge.svg)](https://github.com/Mattbusel/qstate/actions)
 
-## Launch
+Every qstate signature is two NIST standards at once: ML-DSA (FIPS 204, lattices) **and** SLH-DSA (FIPS 205,
+hashes). A signature verifies only if both do, so forging one means breaking both mathematical foundations. Single-
+algorithm post-quantum is a bet that lattices hold forever. qstate doesn't take that bet.
+
+On top of the hybrid signature, qstate gives you what a real deployment needs:
+
+- **`t`-of-`n` authorization** by independent hybrid keys, with key sets that rotate on chain only with `t` signatures
+  from the current set.
+- **Evolving keys:** every node's key ratchets forward with fresh entropy at each rotation, so a stolen key expires.
+- **Proactive custody:** each node's seed is Shamir-shared `t`-of-`n` and refreshed, so a thief must collect `t` shares
+  of the same epoch.
+- **A replay-protected ledger** (nonces, chain id, key-set epoch, expiry) and adapters for Bitcoin, Ethereum, Solana
+  and institutional custody.
+- **51 signature suites:** any ML-DSA level (44/65/87) with any SLH-DSA set (SHAKE or SHA2, 128/192/256, `s`/`f`), plus
+  each algorithm alone. Default: ML-DSA-87 + SLH-DSA-SHAKE-256f, the highest level of both.
+
+**Why now:** CIRG Statement 1 (Nov 30 2026): "We also encourage hybrids that combine
+schemes based on different mathematical foundations" and to "choose the highest security level"
+([cirg.org/statements/1](https://cirg.org/statements/1/)). qstate's default is exactly that.
+
+```sh
+cargo add qstate
+```
+
+```rust
+use qstate::policy::{self, KeySet};
+use qstate::{HybridSecretKey, SignatureSuite};
+
+fn main() -> qstate::Result<()> {
+    let ctx = b"my-app/v1";
+    let sks = (0..3)
+        .map(|_| HybridSecretKey::generate(SignatureSuite::DEFAULT))
+        .collect::<qstate::Result<Vec<_>>>()?;
+    let keyset = KeySet::new(0, 2, sks.iter().map(|sk| sk.public_key().clone()).collect())?; // 2-of-3
+
+    let msg = b"transfer 10 units";
+    let auths = vec![keyset.authorize(0, &sks[0], msg, ctx)?, keyset.authorize(2, &sks[2], msg, ctx)?];
+    policy::verify_threshold(&keyset, msg, ctx, &auths)?; // both ML-DSA-87 and SLH-DSA checked for each signer
+    Ok(())
+}
+```
+
+## Proof, not promises
+
+- **NIST ACVP conformance:** 864 official ML-DSA and SLH-DSA test cases pass, 0 fail
+  ([`results/2026-12-06-baseline`](results/2026-12-06-baseline/report.md)); the ACVP job runs on every push.
+- **CI on every push:** release tests, NIST vectors, 9 fuzz targets, clippy `-D warnings`, cargo-audit and cargo-deny,
+  docs, Docker build, and a reproduction of the published results.
+- **`#![forbid(unsafe_code)]`**; secrets are zeroized on drop and redacted in `Debug`; no secret type implements serde.
+- **Every number below is measured**, with machine, commit and command recorded, and reproducible with one script.
+- **Running as a paid service:** the qstate notary signs hashes for AI agents and apps, paid per call in USDC on Base: [qstate.tensorust.com](https://qstate.tensorust.com/) (also as an MCP server and on the Apify Store).
+
+## Security
+
+qstate composes only standard primitives (FIPS 202 SHA-3/SHAKE, FIPS 204 ML-DSA, FIPS 205 SLH-DSA, Shamir sharing,
+Herzberg-Jarecki-Krawczyk-Yung proactive refresh) through the RustCrypto `ml-dsa` and `slh-dsa` crates. It invents no
+new primitive; its quantum resistance is that of those standards. An independent audit has not been done yet, and the
+RustCrypto PQ crates have not been independently audited either. The adversary results below are simulated
+operational attacks (classical simulation; no quantum cryptanalysis). Design boundaries are listed in
+[Limitations](#limitations); the threat model is [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md). Report
+vulnerabilities privately through GitHub's private vulnerability reporting on this repository.
+
+Integration, deployment or audit support: [tensorust.com](https://tensorust.com).
+
+## The lab: run a network and measure it yourself
+
+A lab network (coordinator + nodes over HTTP, REST API, CLI, live dashboard, Docker) and an evaluation harness
+(`qstate-eval`) that writes reports only from what it measured on your machine.
+
+### Launch
 
 ```sh
 docker compose -f deploy/docker-compose.yml up --build          # coordinator + 5 node containers
@@ -29,7 +93,7 @@ Dashboard: `http://127.0.0.1:8080/` (nothing opens a browser). API: `http://127.
 settings (`n`, `t`, suite, refresh, rotation, latency, adversary, CPU and memory per container) come from `deploy/.env`
 (copy [`deploy/.env.example`](deploy/.env.example); every value has a default).
 
-## CLI (`target/release/qstate`, talks to `--api`, default `http://localhost:8080`)
+### CLI (`target/release/qstate`, talks to `--api`, default `http://localhost:8080`)
 
 ```sh
 qstate status
@@ -44,7 +108,7 @@ qstate events tail --replay 20
 qstate keygen --suite mldsa65 --out key.json                    # offline, synthetic keys: also sign, verify
 ```
 
-## Run your own scenario and get a report
+### Run your own scenario and get a report
 
 ```sh
 target/release/qstate-eval config --defaults > my.toml          # every setting, documented, with its default
@@ -91,7 +155,7 @@ Reproduce every published number: `bash scripts/reproduce.sh` (or `scripts/repro
 3. A deterministic ratchet (no fresh entropy) gives forward security but leaves the signing window as large as a static
    key.
 
-## Blockchain adapters (experimental, [`docs/ADAPTERS.md`](docs/ADAPTERS.md))
+## Blockchain adapters ([`docs/ADAPTERS.md`](docs/ADAPTERS.md))
 
 All adapters are **application-level**: qstate authorizes the chain-native digest off chain and a gate releases it to the
 chain's existing classical signer. On-chain security stays classical (not post-quantum). Native on-chain ML-DSA /
@@ -110,7 +174,7 @@ SLH-DSA verification **requires a consensus change** and is implemented nowhere 
 - Erasure is best effort; `ml-dsa` 0.1.2 leaves per-signature intermediates in memory.
 - The lab is a lab: plaintext, unauthenticated internal HTTP (anyone reaching a node's port 9000 can act as the
   coordinator), injected rather than real network latency, a trusted coordinator, an in-process adversary.
-- Constant time is source-level only; the PQ crates' side channels were not audited. Fuzzing was a smoke test.
+- Constant time is source-level only; the PQ crates' side channels were not audited. CI fuzzing is a 30 s-per-target smoke run.
 
 ## Use the library
 
